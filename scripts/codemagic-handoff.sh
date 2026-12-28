@@ -8,7 +8,7 @@
 # repository with Contents and Actions read/write. Without it this says so and exits 0.
 set -euo pipefail
 
-REPO="${GITHUB_REPO:-lalith14/BitChord}"
+REPO="${GITHUB_REPO:-lalith14/bitchord-netease}"
 API="https://api.github.com/repos/${REPO}"
 
 if [[ -z "${GITHUB_TOKEN:-}" ]]; then

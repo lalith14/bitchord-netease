@@ -17,8 +17,10 @@ workflows:
     max_build_duration: 60
     environment:
       xcode: 27.1   # the version build-ipa.yml picks first, so both builders use the same one
-      groups:
-        - github   # GITHUB_TOKEN, saved in Codemagic by the owner (never in this repository)
+      # To publish to Feather by itself, save GITHUB_TOKEN in a group named "github" in this Codemagic
+      # app and take the # off the next two lines. Without it the IPA is under the build's Artifacts.
+      # groups:
+      #   - github
     triggering:
       events:
         - push
