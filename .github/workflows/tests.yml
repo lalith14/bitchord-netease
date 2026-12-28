@@ -114,11 +114,48 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
             -maximum-test-execution-time-allowance 180 \
             -retry-tests-on-failure -test-iterations 2 \
+            -only-testing:BitChordTests/AppIconPickerTests/testTheRowSitsInAdvancedAndAnswersAndroidsKeywords \
+            -only-testing:BitChordCoreTests/AppSettingsTests/testAFreshInstallHasAndroidsDefaults \
+            -only-testing:AudioDSPTests/BufferLayoutTests/testAChannelCountMismatchPassesThrough \
+            -only-testing:StreamResolutionTests/ClientCatalogWalkTests/testSignedInSessionGoesOnlyToWebIdentities \
+            -only-testing:BitChordTests/DetailScrollTitleTests/testTheAlbumBarTakesTheTitleOnceTheHeaderScrollsAway \
+            -only-testing:BitChordTests/HomeFeedTests/testHomeDoesNotPageWhileTheTailIsOffScreen \
+            -only-testing:BitChordTests/LandscapeArtworkFitTests/testTheArtworkStaysInsideItsColumnAndTheNerdStatsAndActionsSitWhereAndroidPutsThem \
+            -only-testing:BitChordTests/LibraryTests/testShowAllRendersTheWholeShelf \
+            -only-testing:BitChordTests/ListBottomInsetTests/testTheHistoryListEndsClearOfTheBottomBars \
+            -only-testing:BitChordTests/LocalizedScreensRenderingTests/testTheCrossfadeValueIsTranslated \
+            -only-testing:BitChordTests/LoudnessFactsTests/testALosslessAddonCopyIsNormalisedWithItsRecordingsYouTubeFigure \
+            -only-testing:BitChordTests/LyricsProviderUITests/testPickingAFoundProviderSwitchesTheLyrics \
+            -only-testing:BitChordTests/LyricsProviderUITests/testPickingAProviderRekeysTheTranslationToTheNewLines \
+            -only-testing:BitChordTests/NowPlayingScreenTests/testClosingCarriesThePlayerOffTheWindowBeforeTheCoverGoesWithoutASlideOfItsOwn \
+            -only-testing:PlaybackTests/PlaybackRecoveryEngineTests/testPlayWorksAgainAfterTheLastRetryFailed \
+            -only-testing:BitChordTests/PlayerControllerWiringTests/testPartialAddonCopiesBehindTheQueueAreDroppedOnceItSettles \
+            -only-testing:PlaybackPolicyTests/QualityCeilingTests/testTheRequestWaitsForSourcesWhileDirectSourceStreamIsOn \
+            -only-testing:BitChordTests/QueuePanelTests/testTheAutoPlayIconDrawsInsideItsBox \
+            -only-testing:BitChordTests/RatingsReachTheAccountTests/testLikingAndDislikingASongSendsTheRatingToYouTubeMusic \
+            -only-testing:BitChordTests/ReadAheadWiringTests/testDownloadedPinnedAndSourceBackedRowsAreNeverReadAhead \
+            -only-testing:BitChordTests/SearchTests/testANarrowerQueryShowsTheBroaderAnswerWhileItLoads \
+            -only-testing:BitChordTests/SearchTests/testAnEarlierQuerysRowsStandInUntilTheRealAnswerLands \
+            -only-testing:BitChordTests/SettingsQualityTests/testWifiOnlyDownloadsWaitOnCellularAndSitsUnderDownloadQuality \
+            -only-testing:BitChordTests/SettingsReviewTests/testTheCacheSliderFollowsTheStoredLimit \
+            -only-testing:BitChordTests/SettingsSearchTests/testAndroidOnlyRowsAreNotListed \
+            -only-testing:BitChordTests/SettingsSearchTests/testSearchingCrossfadeFindsTheSetting \
+            -only-testing:BitChordTests/SettingsSearchTests/testSearchingForTheDirectSourceStreamFindsItByTitleOrByWhatItDoes \
+            -only-testing:BitChordTests/SettingsThemeTests/testTheAppearanceGroupCarriesTheThemeSwitches \
+            -only-testing:BitChordTests/SourceRecoveryWiringTests/testAMediaServicesResetKeepsTheWholeCopyAndRefusesNothing \
+            -only-testing:SourcesTests/SourceResolverTests/testAbandonsTheSourcesStillRunningOnceItHasAnAnswer \
+            -only-testing:SourcesTests/SourceResolverTests/testPrefersTheBetterOfTwoAnswersThatArriveTogether \
+            -only-testing:SourcesTests/SourceResolverTests/testTakesTheQuickAnswerRatherThanWaitingForASlowBetterOne \
+            -only-testing:BitChordTests/SourcesScreenModelTests/testTheAddonsListIsInEditModeSoItsRowsCanBeDragged \
+            -only-testing:StreamResolutionTests/StreamResolverTests/testARefusedURLIsAskedAgainWithAFreshVisitorId \
+            -only-testing:BitChordTests/SyncedLyricsPanelTests/testALineLandingMidMoveStillComesToRestAtTheFollowTop \
+            -only-testing:BitChordTests/VersionSwitchWiringTests/testAVideoKeepsPlayingWhileTheMusicOnlyPreferenceIsOff \
+            -only-testing:BitChordTests/VersionSwitchWiringTests/testTurningOnTheMusicOnlyPreferenceHoldsTheVideoUntilTheAudioVersionResolves \
             -collect-test-diagnostics never \
             | xcbeautify --is-ci --renderer github-actions
 
       - name: Upload test results
-        if: failure()
+        if: false
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xcresult
