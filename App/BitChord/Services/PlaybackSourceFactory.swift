@@ -145,7 +145,7 @@ final class PlaybackSourceFactory {
     /// counted from when it was reached: the couple of seconds a tapped song gives the sources
     /// (`SourceResolver.directSourceWait`), and longer in the cases ``StartWait`` names. Past it YouTube
     /// starts, and the sources' copy follows.
-    var lookupJoinWait: Duration = .seconds(2)
+    var lookupJoinWait: Duration = .seconds(6)
     /// Whether a source has given its link for this video id and only its sound is still to come
     /// (`SourceResolver.soundOnItsWay(for:)`).
     var soundOnItsWay: @Sendable (String) -> Bool = { _ in false }

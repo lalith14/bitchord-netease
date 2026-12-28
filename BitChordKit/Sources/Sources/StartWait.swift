@@ -2,8 +2,9 @@ import Foundation
 
 /// How long a song somebody wants to hear waits for its ranked sources' copy before YouTube starts it.
 ///
-/// - Everybody gets `base` (two seconds).
-/// - A source that has given its link, with only the sound still to come, gets as long again: over 13
+/// - Everybody gets `base` (six seconds here; two in BitChord, whose lossless comes from Muzo).
+/// - A source that has given its link, with only the sound still to come, gets as long again, up to
+///   four seconds more: over 13
 ///   of the owner's late starts, 9 were ready by then, and the song starts in lossless from its first
 ///   note instead of being swapped mid-song.
 /// - YouTube isn't chosen while its own copy still can't start (a weak link), as that only swapped one
@@ -45,7 +46,7 @@ public final class StartWait: @unchecked Sendable {
             ready = youTubeReady
             if waited < base { return false }
             let coming = lastOnItsWay.map { $0.duration(to: now) < Self.handover } ?? false
-            if coming, waited < base * 2 { return false }
+            if coming, waited < min(base * 2, base + .seconds(4)) { return false }
             return youTubeReady || waited >= Self.unreadyLimit
         }
     }

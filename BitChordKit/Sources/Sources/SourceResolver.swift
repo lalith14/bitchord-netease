@@ -1487,7 +1487,10 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// starts, an add-on asked by the song's own id had sound ready in that time for 77% of them
     /// (57% at 1.5 s, 95% at 2.5 s). It was twelve, counted from when YouTube was ready. Up to twice
     /// this once a source has given its link: see ``StartWait``.
-    static let directSourceWait: TimeInterval = 2
+    ///
+    /// Six here: the owner asked for NetEase to get a generous wait before YouTube, and its lookup is
+    /// a search, then a link, then a server further away.
+    static let directSourceWait: TimeInterval = 6
     /// How long a look ahead waits for the ranked sources (both their search and
     /// holding YouTube's stream for them): a track ahead isn't playing, so the wait costs nothing
     /// audible, and the track starts on their copy rather than YouTube's.

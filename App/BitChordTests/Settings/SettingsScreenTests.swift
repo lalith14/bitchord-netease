@@ -64,12 +64,12 @@ final class SettingsSearchTests: XCTestCase {
     func testAHiddenRowsKeywordFindsTheSwitchThatShowsIt() throws {
         let search = SettingsSearch("spotify")
         let hidden = SettingsCatalog.groups(visibility: .init(animatedCanvas: false), search: search)
-        let off = try XCTUnwrap(hidden.first { $0.id == SettingsCategory.appearance.rawValue })
+        let off = try XCTUnwrap(hidden.first { group in group.rows.contains { $0.id == .animatedCoverArt } })
         XCTAssertTrue(off.rows.contains { $0.id == .animatedCoverArt })
         XCTAssertFalse(ids(hidden).contains(.spotifyCanvas))
 
         let shown = SettingsCatalog.groups(visibility: .init(animatedCanvas: true), search: search)
-        let on = try XCTUnwrap(shown.first { $0.id == SettingsCategory.appearance.rawValue })
+        let on = try XCTUnwrap(shown.first { group in group.rows.contains { $0.id == .animatedCoverArt } })
         let parent = try XCTUnwrap(on.rows.firstIndex { $0.id == .animatedCoverArt })
         let canvas = try XCTUnwrap(on.rows.firstIndex { $0.id == .spotifyCanvas })
         XCTAssertLessThan(parent, canvas)

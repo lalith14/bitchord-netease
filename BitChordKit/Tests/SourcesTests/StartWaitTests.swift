@@ -18,6 +18,15 @@ final class StartWaitTests: XCTestCase {
         XCTAssertTrue(wait().isOver(soundOnItsWay: true, youTubeReady: true, now: start + .seconds(4)))
     }
 
+    func testNetEaseGetsSixSecondsAndTenWithItsSoundOnTheWay() {
+        XCTAssertEqual(SourceResolver.directSourceWait, 6)
+        let wait = StartWait(since: start, base: .seconds(SourceResolver.directSourceWait))
+        XCTAssertFalse(wait.isOver(soundOnItsWay: false, youTubeReady: true, now: start + .seconds(5.9)))
+        XCTAssertTrue(wait.isOver(soundOnItsWay: false, youTubeReady: true, now: start + .seconds(6)))
+        XCTAssertFalse(wait.isOver(soundOnItsWay: true, youTubeReady: true, now: start + .seconds(9.9)))
+        XCTAssertTrue(wait.isOver(soundOnItsWay: true, youTubeReady: true, now: start + .seconds(10)))
+    }
+
     func testAnAnswerOnItsWayBackIsntMissedByAMoment() {
         let one = wait()
         XCTAssertFalse(one.isOver(soundOnItsWay: true, youTubeReady: true, now: start + .seconds(2.5)))
