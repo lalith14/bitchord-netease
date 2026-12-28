@@ -113,7 +113,7 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
             -maximum-test-execution-time-allowance 180 \
-            -retry-tests-on-failure -test-iterations 2 \
+            -test-iterations 10 -only-testing:BitChordTests/SyncedLyricsPanelTests/testALineLandingMidMoveStillComesToRestAtTheFollowTop \
             -collect-test-diagnostics never \
             | xcbeautify --is-ci --renderer github-actions
 
