@@ -129,7 +129,8 @@ final class SourcesModel {
     static func hasSwitch(_ config: SourceConfig) -> Bool { config.kind != .youtube }
 
     /// Anything the user configured is theirs to edit; JioSaavn and YouTube have no address.
-    static func isEditable(_ config: SourceConfig) -> Bool { config.kind.needsServer }
+    /// Neither has the built-in NetEase.
+    static func isEditable(_ config: SourceConfig) -> Bool { config.kind.needsServer && !config.isBuiltInNetEase }
 
     /// Flips a source. Returns true instead when turning JioSaavn on needs the mismatch warning
     /// confirmed first (then call ``confirmJioSaavn()``).

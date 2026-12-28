@@ -85,12 +85,15 @@ struct SourcesList: View {
                 // this screen is for.
                 ForEach(Array(addons.enumerated()), id: \.element.id) { index, config in
                     row(config, position: index + 1, ceiling: ceiling)
+                        .deleteDisabled(config.isBuiltInNetEase)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                Haptics.shared.play(.toggleOff)
-                                model.removeAddon(config)
-                            } label: {
-                                Label(L10n.removeSource, systemImage: "trash")
+                            if !config.isBuiltInNetEase {
+                                Button(role: .destructive) {
+                                    Haptics.shared.play(.toggleOff)
+                                    model.removeAddon(config)
+                                } label: {
+                                    Label(L10n.removeSource, systemImage: "trash")
+                                }
                             }
                         }
                         .contextMenu {
@@ -108,11 +111,13 @@ struct SourcesList: View {
                                     Label("Edit", systemImage: "pencil")
                                 }
                             }
-                            Button(role: .destructive) {
-                                Haptics.shared.play(.toggleOff)
-                                model.removeAddon(config)
-                            } label: {
-                                Label(L10n.removeSource, systemImage: "trash")
+                            if !config.isBuiltInNetEase {
+                                Button(role: .destructive) {
+                                    Haptics.shared.play(.toggleOff)
+                                    model.removeAddon(config)
+                                } label: {
+                                    Label(L10n.removeSource, systemImage: "trash")
+                                }
                             }
                         }
                 }

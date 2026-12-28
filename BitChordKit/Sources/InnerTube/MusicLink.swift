@@ -173,7 +173,7 @@ public final class PlayerDeepLink {
     public static let shared = PlayerDeepLink()
 
     /// The URL that asks for the player. Nothing else uses this host.
-    public nonisolated static let url = URL(string: "bitchord://player")!
+    public nonisolated static let url = URL(string: "bitchordn://player")!
 
     /// Whether a request is outstanding.
     public private(set) var pending = false
@@ -182,7 +182,7 @@ public final class PlayerDeepLink {
 
     /// Whether `url` asks for the player.
     public nonisolated static func isOpenPlayer(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "bitchord" && url.host()?.lowercased() == "player"
+        ["bitchord", "bitchordn"].contains(url.scheme?.lowercased()) && url.host()?.lowercased() == "player"
     }
 
     /// Reads an incoming URL, and reports whether it asked for the player.

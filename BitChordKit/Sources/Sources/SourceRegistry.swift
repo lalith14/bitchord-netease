@@ -55,7 +55,11 @@ public final class SourceRegistry {
             SourcesLog.w("stored sources unreadable; keeping the file untouched this session", error: error)
             storeIsReadable = false
         }
-        let after = Self.sourcesForInit(loaded.sources, forceJioSaavnOff: !loaded.jioSaavnOptInV1)
+        var after = Self.sourcesForInit(loaded.sources, forceJioSaavnOff: !loaded.jioSaavnOptInV1)
+        if environment.includesNetEase, !after.contains(where: \.isBuiltInNetEase) {
+            after.insert(NetEaseCatalogue.config, at: 0)
+            SourcesLog.i("the built-in NetEase was added as the first source")
+        }
         publish(after, persist: false)
         // Written in one go with the marker: a process dying between recording the marker and the
         // disabled source would otherwise let the next launch silently restore the old on state.
@@ -175,7 +179,8 @@ public final class SourceRegistry {
 
     /// Removes a user-added source. The built-in kinds can't be removed.
     public func remove(_ configId: String) {
-        guard let target = configs.first(where: { $0.id == configId }), !Self.builtInKinds.contains(target.kind) else { return }
+        guard let target = configs.first(where: { $0.id == configId }), !Self.builtInKinds.contains(target.kind),
+              !target.isBuiltInNetEase else { return }
         let next = configs.filter { $0.id != configId }
         if let id = target.renewalID {
             guard storeIsReadable, store?.save(.init(sources: next, jioSaavnOptInV1: true)) != false else { return }

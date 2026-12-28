@@ -5,8 +5,8 @@ import Foundation
 /// Code compiled into the app, the widget extension and the Share Extension.
 enum SharedConstants {
     /// Default Xcode / TrollStore App Group identifier.
-    static let defaultAppGroup = "group.com.music.bitchord"
-    private static let baseBundleIdentifier = "com.music.bitchord"
+    static let defaultAppGroup = "group.com.music.bitchord.netease"
+    private static let baseBundleIdentifier = "com.music.bitchord.netease"
 
     /// Containing host `.app` bundle (resolves two levels up from `.appex` extensions).
     static var hostAppBundle: Bundle {
@@ -167,13 +167,14 @@ enum SharedConstants {
     }
 
     /// The app's own URL scheme (`CFBundleURLSchemes` in BitChord-Info.plist).
-    static let urlScheme = "bitchord"
+    /// Its own, so a link meant for this app doesn't open the original BitChord beside it.
+    static let urlScheme = "bitchordn"
 
     /// Opens the full player: the widget's tap target (Android's `PlayerDeepLink.EXTRA_OPEN_PLAYER`).
-    static let openPlayerURL = URL(string: "bitchord://player")!
+    static let openPlayerURL = URL(string: "bitchordn://player")!
 
     /// Opens the native Audio Output sheet (AirPods, AirPlay, speaker, pipeline) from widget buttons.
-    static let audioOutputURL = URL(string: "bitchord://audio-output")!
+    static let audioOutputURL = URL(string: "bitchordn://audio-output")!
 
     /// The class the app registers under this Objective-C name to serve the widget's buttons and
     /// Siri. Looked up at run time because the widget and Share Extension are compiled from the same

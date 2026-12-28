@@ -61,7 +61,7 @@ jobs:
       RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
       STAGING_TAG: ${{ inputs.staging_tag }}
       SOURCE_BRANCH: feather-source
-      BUNDLE: com.music.bitchord
+      BUNDLE: com.music.bitchord.netease
     steps:
       - name: Find the build's IPA
         id: run
@@ -139,10 +139,10 @@ jobs:
           fi
           cat ipa-info.env >> "${GITHUB_OUTPUT}"
           mkdir -p out
-          final="out/BitChord-${version}-${build}-${SHA:0:7}.ipa"
+          final="out/BitChordN-${version}-${build}-${SHA:0:7}.ipa"
           mv "${ipa}" "${final}"
           echo "file=${final}" >> "${GITHUB_OUTPUT}"
-          echo "tag=lalith-${version}-${build}-${SHA:0:7}" >> "${GITHUB_OUTPUT}"
+          echo "tag=netease-${version}-${build}-${SHA:0:7}" >> "${GITHUB_OUTPUT}"
 
       - name: Write release notes
         env:
@@ -177,11 +177,10 @@ jobs:
           notes = list(dict.fromkeys(l.strip() for l in open("notes.txt", encoding="utf-8") if l.strip() and l.strip() not in undone))
           if not notes:
               notes = ["Rebuilt with no visible changes"]
-          number = (f"Version {version} ({build}), the same number as the original BitChord {version}, "
-                    "so Feather won't show it as an update over that one: install it from this source "
-                    "to get these changes.")
-          install = ("in Feather, sign it with the same certificate as your installed BitChord "
-                     "and install it over the existing app (don't delete the old one, or your downloads "
+          number = (f"Version {version} ({build}): BitChord {version} with NetEase as its source of sound. "
+                    "It is an app of its own, beside BitChord, with its own songs, downloads and settings.")
+          install = ("in Feather, sign it and install it. For an update, use the same certificate and install "
+                     "it over the BitChord N you have (don't delete the old one, or your downloads "
                      "and settings go with it).")
           text = "\n".join(["What's new in this build:", *[f"• {line}" for line in notes], "",
                             number, "", f"Install: {install}"]) + "\n"
@@ -208,7 +207,7 @@ jobs:
           else
             gh release create "${TAG}" "${FILE}" --repo "${GITHUB_REPOSITORY}" \
               --target "${SHA}" \
-              --title "BitChord ${VERSION} (${BUILD}) · ${SHA:0:7}" \
+              --title "BitChord N ${VERSION} (${BUILD}) · ${SHA:0:7}" \
               --notes-file release-body.md \
               --latest
           fi
@@ -247,13 +246,15 @@ jobs:
           else:
               # First publish: start from the original app list, as this fork's own source.
               data = json.load(open("src/docs/apps.json", encoding="utf-8"))
-              data["name"] = f"BitChord ({owner} build)"
-              data["subtitle"] = f"BitChord with {owner}'s fixes, for iPhone and iPad"
-              data["identifier"] = f"com.music.bitchord.{owner.lower()}.source"
+              data["name"] = f"BitChord N ({owner})"
+              data["subtitle"] = "BitChord with NetEase as its source of sound"
+              data["identifier"] = f"{os.environ['BUNDLE']}.source"
               data["website"] = f"https://github.com/{repo}"
               data["iconURL"] = f"{raw}/main/docs/assets/bitchord-icon-192.png"
               data["news"] = []
-              data["apps"] = [a for a in data["apps"] if a.get("bundleIdentifier") == os.environ["BUNDLE"]][:1]
+              data["apps"] = data["apps"][:1]
+              data["apps"][0]["name"] = "BitChord N"
+              data["apps"][0]["bundleIdentifier"] = os.environ["BUNDLE"]
               data["apps"][0]["iconURL"] = data["iconURL"]
               data["apps"][0]["developerName"] = f"Karthik (K007-K), fixes by {owner}"
               data["apps"][0]["versions"] = []

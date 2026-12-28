@@ -511,7 +511,9 @@ final class AddonClient: @unchecked Sendable {
         let response: URLResponse
         do {
             (data, response) = try await withDeadline(Self.callTimeout) { [session, request] in
-                try await AddonAddress.data(for: request, using: session)
+                // The built-in NetEase answers in here; there is no server behind its address.
+                if NetEaseCatalogue.owns(request.url) { return try await NetEaseCatalogue.shared.answer(request, using: session) }
+                return try await AddonAddress.data(for: request, using: session)
             }
         } catch {
             noteTrouble(error)

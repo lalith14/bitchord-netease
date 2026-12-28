@@ -129,6 +129,37 @@ The Swift code follows these projects, usually through the Android app. The Andr
 - Used in: `App/BitChord/Features/Lyrics/`
 - The Android project credits am-lyrics for its Apple-style lyrics animation, which the iOS lyrics view ports from Android.
 
+**[sheem-netease](https://github.com/deeeeone/sheem-netease) by deeeeone**
+
+- Licence: MIT
+- Used in: `BitChordKit/Sources/Sources/NetEase/`
+- The NetEase lookup is adapted from this add-on, whose routing and matching come from the Sheem addon kit. Its licence:
+
+```
+MIT License
+
+Copyright (c) 2026 deeeeone
+Copyright (c) 2026 The Sheem authors (routing and matching adapted from the Sheem addon kit)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Other bundled content
 
 - BotGuard client page: `BitChordKit/Sources/StreamResolution/PoToken/PoTokenPage.swift` embeds the page from Android v1.7 (`app/src/main/assets/po_token.html`). Its comments reference BgUtils by LuanRT. The page has no separate licence statement, so its independent origin and licence remain unconfirmed.

@@ -24,6 +24,8 @@ public struct SourceEnvironment: Sendable {
     /// Whether what add-ons said is kept on the phone across launches: how long they asked to be left
     /// alone, and the links they gave. Off for tests, which must not see each other's.
     var remembersAddons = false
+    /// Whether the built-in NetEase is among the sources. Off for tests, which count their own.
+    var includesNetEase = false
 
     public init(
         session: URLSession = BitChordHTTP.session,
@@ -53,6 +55,7 @@ public struct SourceEnvironment: Sendable {
             youTubeStreams: youTubeStreams
         )
         environment.remembersAddons = true
+        environment.includesNetEase = true
         return environment
     }
 
