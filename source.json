@@ -1,6 +1,6 @@
 {
   "subtitle": "BitChord with NetEase as its source of sound",
-  "name": "BitChord N (lalith14)",
+  "name": "BitChord (lalith14)",
   "identifier": "com.music.bitchord.netease.source",
   "sourceVersion": 2,
   "sourceURL": "https://raw.githubusercontent.com/lalith14/bitchord-netease/feather-source/source.json",
@@ -8,20 +8,30 @@
   "iconURL": "https://raw.githubusercontent.com/lalith14/bitchord-netease/main/docs/assets/bitchord-icon-192.png",
   "apps": [
     {
-      "name": "BitChord N",
+      "name": "BitChord",
       "bundleIdentifier": "com.music.bitchord.netease",
       "developerName": "Karthik (K007-K), fixes by lalith14",
       "subtitle": "Open-source YouTube Music client",
       "localizedDescription": "Listen on iPhone and iPad with synced lyrics, offline downloads and Listen Together rooms. Import local tracks from Files or connect to your SMB and WebDAV music libraries.",
       "iconURL": "https://raw.githubusercontent.com/lalith14/bitchord-netease/main/docs/assets/bitchord-icon-192.png",
       "version": "1.8.1",
-      "versionDate": "2026-12-30T02:32:48Z",
-      "versionDescription": "What's new in this build:\n• Songs NetEase and Muzo don't have now play from JioSaavn in 320k, before YouTube\n• JioSaavn picks the language you tapped. If it can't tell, YouTube plays\n• You can switch JioSaavn off in Settings, under Lossless sources\n\nVersion 1.8.1 (2): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, beside BitChord, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over the BitChord N you have (don't delete the old one, or your downloads and settings go with it).",
-      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-2-fbf180c/BitChordN-1.8.1-2-fbf180c.ipa",
-      "size": 45964333,
-      "sha256": "06b615998e8fd89e56bb18cbf135e34acfa1b247959a2e47bc31a92e8caa046b",
+      "versionDate": "2026-12-30T13:56:52Z",
+      "versionDescription": "What's new in this build:\n• Drag JioSaavn anywhere in Music sources. The app follows that order, one source at a time\n• Lossless or 320k is enough: the app stops there, and Muzo is only asked when it is needed\n• Downloads follow the same order and stop at the first source that has the song\n• New Play from in the player's three dots: play the song from another source, or go back with Use my order\n• Shorter three-dots menus\n• Songs by a different artist with the same name and length are no longer picked\n• A brief sound error no longer switches a lossless song to YouTube\n• JioSaavn starts faster\n• The app is now called BitChord. Your songs, downloads and settings stay\n• Home shows at once when you open the app, then refreshes by itself\n• Home looks closer to YouTube Music: 3 by 3 Speed dial with pages, big mix cards with songs and Play, and play counts\n• Arrange Home in Settings follows YouTube's sections: hide them, move them, and your choice is kept\n• Shows for you now lists its episodes\n• The two translate buttons on the lyrics page are gone\n• The player opens sooner after a tap, and nothing is left hanging as it moves\n• Less mobile data: the next song is downloaded in full only once you have listened for 30 seconds\n• Somebody else's remix is no longer played in place of the one you picked\n\nVersion 1.8.1 (3): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
+      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-3-b63cc58/BitChordN-1.8.1-3-b63cc58.ipa",
+      "size": 45912071,
+      "sha256": "53cdae0a32a39c5c79eafc6776e842d53a45f7f3bc9cf01241911a67f4665537",
       "minOSVersion": "17.0",
       "versions": [
+        {
+          "version": "1.8.1",
+          "buildVersion": "3",
+          "date": "2026-12-30T13:56:52Z",
+          "localizedDescription": "What's new in this build:\n• Drag JioSaavn anywhere in Music sources. The app follows that order, one source at a time\n• Lossless or 320k is enough: the app stops there, and Muzo is only asked when it is needed\n• Downloads follow the same order and stop at the first source that has the song\n• New Play from in the player's three dots: play the song from another source, or go back with Use my order\n• Shorter three-dots menus\n• Songs by a different artist with the same name and length are no longer picked\n• A brief sound error no longer switches a lossless song to YouTube\n• JioSaavn starts faster\n• The app is now called BitChord. Your songs, downloads and settings stay\n• Home shows at once when you open the app, then refreshes by itself\n• Home looks closer to YouTube Music: 3 by 3 Speed dial with pages, big mix cards with songs and Play, and play counts\n• Arrange Home in Settings follows YouTube's sections: hide them, move them, and your choice is kept\n• Shows for you now lists its episodes\n• The two translate buttons on the lyrics page are gone\n• The player opens sooner after a tap, and nothing is left hanging as it moves\n• Less mobile data: the next song is downloaded in full only once you have listened for 30 seconds\n• Somebody else's remix is no longer played in place of the one you picked\n\nVersion 1.8.1 (3): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
+          "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-3-b63cc58/BitChordN-1.8.1-3-b63cc58.ipa",
+          "size": 45912071,
+          "sha256": "53cdae0a32a39c5c79eafc6776e842d53a45f7f3bc9cf01241911a67f4665537",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.8.1",
           "buildVersion": "2",
