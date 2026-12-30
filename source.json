@@ -15,13 +15,23 @@
       "localizedDescription": "Listen on iPhone and iPad with synced lyrics, offline downloads and Listen Together rooms. Import local tracks from Files or connect to your SMB and WebDAV music libraries.",
       "iconURL": "https://raw.githubusercontent.com/lalith14/bitchord-netease/main/docs/assets/bitchord-icon-192.png",
       "version": "1.8.1",
-      "versionDate": "2026-12-28T18:28:33Z",
-      "versionDescription": "What's new in this build:\n• NetEase gets up to 6 seconds before YouTube takes over, and 10 when its sound is already on the way\n• Songs play from NetEase, in lossless when it has it, with YouTube as the backup\n• Film songs in several languages: the one you tapped plays, not another language's\n• A separate app: your BitChord, its downloads and its settings aren't touched\n\nVersion 1.8.1 (1): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, beside BitChord, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over the BitChord N you have (don't delete the old one, or your downloads and settings go with it).",
-      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-1-6b7d1d5/BitChordN-1.8.1-1-6b7d1d5.ipa",
-      "size": 45935541,
-      "sha256": "ad68c33293df1b014b09671c8ab6ae86a3f28b1e077a912faf9672ac54fbdc6e",
+      "versionDate": "2026-12-30T02:32:48Z",
+      "versionDescription": "What's new in this build:\n• Songs NetEase and Muzo don't have now play from JioSaavn in 320k, before YouTube\n• JioSaavn picks the language you tapped. If it can't tell, YouTube plays\n• You can switch JioSaavn off in Settings, under Lossless sources\n\nVersion 1.8.1 (2): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, beside BitChord, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over the BitChord N you have (don't delete the old one, or your downloads and settings go with it).",
+      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-2-fbf180c/BitChordN-1.8.1-2-fbf180c.ipa",
+      "size": 45964333,
+      "sha256": "06b615998e8fd89e56bb18cbf135e34acfa1b247959a2e47bc31a92e8caa046b",
       "minOSVersion": "17.0",
       "versions": [
+        {
+          "version": "1.8.1",
+          "buildVersion": "2",
+          "date": "2026-12-30T02:32:48Z",
+          "localizedDescription": "What's new in this build:\n• Songs NetEase and Muzo don't have now play from JioSaavn in 320k, before YouTube\n• JioSaavn picks the language you tapped. If it can't tell, YouTube plays\n• You can switch JioSaavn off in Settings, under Lossless sources\n\nVersion 1.8.1 (2): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, beside BitChord, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over the BitChord N you have (don't delete the old one, or your downloads and settings go with it).",
+          "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-2-fbf180c/BitChordN-1.8.1-2-fbf180c.ipa",
+          "size": 45964333,
+          "sha256": "06b615998e8fd89e56bb18cbf135e34acfa1b247959a2e47bc31a92e8caa046b",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.8.1",
           "buildVersion": "1",
