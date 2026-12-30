@@ -50,8 +50,14 @@ final class HomeMixSongs {
         return found
     }
 
+    /// Counts the pulls to refresh, so the cards on screen ask again.
+    private(set) var round = 0
+
     /// Pull to refresh brings new mixes under the same names.
-    func forget() { songs.removeAll() }
+    func forget() {
+        songs.removeAll()
+        round += 1
+    }
 }
 
 /// "Mixed for you": the mix's cover, its name with Play beside it, and its first three songs.
@@ -132,7 +138,7 @@ private struct MixCard: View {
         .frame(width: width, alignment: .top)
         .background(Color.primary.opacity(0.09), in: shape)
         .contentShape(shape)
-        .task(id: item.browseId) {
+        .task(id: "\(item.browseId ?? "")|\(mixes.round)") {
             guard let browseId = item.browseId else { return }
             _ = await mixes.load(browseId, from: model.repository)
         }
