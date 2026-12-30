@@ -230,8 +230,9 @@ struct SongActionsSheet: View {
     /// share a link for.
     private var isOffline: Bool { song.localUri != nil || LocalPlaylistStore.isDeviceSong(song) }
 
-    private var albumId: String? { nonEmpty(song.albumId) ?? nonEmpty(loader.links?.albumId) }
-    private var artistId: String? { nonEmpty(song.artistId) ?? nonEmpty(loader.links?.artistId) }
+    private var links: Song? { loader.foundLinks(for: song) ?? model.trackLinks.links(for: song.videoId) }
+    private var albumId: String? { nonEmpty(song.albumId) ?? nonEmpty(links?.albumId) }
+    private var artistId: String? { nonEmpty(song.artistId) ?? nonEmpty(links?.artistId) }
 
     var body: some View {
         let dark = colorScheme == .dark
@@ -268,7 +269,7 @@ struct SongActionsSheet: View {
             await store.loadSongMenu(song.videoId)
         }
         .task(id: song.videoId) {
-            await loader.resolveLinksIfNeeded(for: song, fromPlayer: fromPlayer, isOffline: isOffline, repository: model.repository)
+            await loader.resolveLinksIfNeeded(for: song, fromPlayer: fromPlayer, isOffline: isOffline, store: model.trackLinks)
         }
         .task(id: song.videoId) {
             await loader.loadMediaDetailsIfNeeded(for: song, isOffline: isOffline, repository: model.repository)
@@ -363,7 +364,7 @@ struct SongActionsSheet: View {
             ) {
                 openPage(.artist(
                     browseId: artistId,
-                    seed: BrowseItem(browseId: artistId, title: song.artist, subtitle: L10n.artist,
+                    seed: BrowseItem(browseId: artistId, title: song.nameOfArtist(opening: artistId, links: links), subtitle: L10n.artist,
                                      thumbnailUrl: nil, type: .artist)
                 ))
             }
@@ -425,6 +426,8 @@ final class SongActionsLoader {
     var mediaDetails: MediaDetails?
     var loadingMediaDetails = false
     var links: Song?
+    /// The song whose links have been found, or can't be: until then their rows stand waiting.
+    var linksSettledFor: String?
     var resolvingLinks = false
     var inCache = false
 
@@ -472,13 +475,27 @@ final class SongActionsLoader {
         }
     }
 
-    func resolveLinksIfNeeded(for song: Song, fromPlayer: Bool, isOffline: Bool, repository: YTMusicRepository) async {
-        guard fromPlayer, !isOffline, song.albumId == nil || song.artistId == nil else { return }
+    /// The links found for `song`; a menu that moved on to another song doesn't open the last one's pages.
+    func foundLinks(for song: Song) -> Song? { links?.videoId == song.videoId ? links : nil }
+
+    func resolveLinksIfNeeded(for song: Song, fromPlayer: Bool, isOffline: Bool, store: TrackLinkStore) async {
+        guard fromPlayer, !isOffline, song.albumId == nil || song.artistId == nil else {
+            linksSettledFor = song.videoId
+            return
+        }
+        if let known = store.links(for: song.videoId) {
+            links = known
+            linksSettledFor = song.videoId
+            return
+        }
         resolvingLinks = true
-        defer { resolvingLinks = false }
+        defer {
+            resolvingLinks = false
+            if !Task.isCancelled { linksSettledFor = song.videoId }
+        }
         do {
             try Task.checkCancellation()
-            let resolved = try await repository.trackLinks(videoId: song.videoId)
+            let resolved = try await store.find(song.videoId)
             guard !Task.isCancelled else { return }
             links = resolved
         } catch is CancellationError {

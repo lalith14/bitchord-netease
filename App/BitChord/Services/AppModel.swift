@@ -284,15 +284,21 @@ final class AppModel {
     )
     @ObservationIgnored private(set) lazy var replayStats = ReplayListeningStats.standard(facts: replayFacts)
     @ObservationIgnored private(set) lazy var replayRecorder = ReplayListeningRecorder(sink: replayStats)
+    /// Each song's album and artist pages, looked up once for whoever asks.
+    @ObservationIgnored private(set) lazy var trackLinks: TrackLinkStore = {
+        let repository = self.repository
+        return TrackLinkStore { try await repository.trackLinks(videoId: $0) }
+    }()
     /// The lookups behind Replay: the album a track belongs to, and each artist's picture, page
     /// and genres.
     @ObservationIgnored private(set) lazy var replayEnrichment: ReplayEnrichment = {
         let repository = self.repository
         let settings = self.settings
+        let trackLinks = self.trackLinks
         return ReplayEnrichment(
             stats: replayStats,
             facts: replayFacts,
-            trackLinks: { try await repository.trackLinks(videoId: $0) },
+            trackLinks: { try await trackLinks.find($0) },
             searchArtist: { name in
                 let rows = (try? await repository.search(query: name, filter: .artists)) ?? []
                 for case .browse(let item) in rows {

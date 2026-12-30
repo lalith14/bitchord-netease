@@ -215,8 +215,12 @@ private struct PlayerSongMenuOverlay: View {
     private var store: CollectionsStore { CollectionsStore.shared(for: app) }
     private var isOffline: Bool { song.localUri != nil || LocalPlaylistStore.isDeviceSong(song) }
     private var isRegularWidth: Bool { size.width >= 680 }
-    private var albumId: String? { nonEmpty(song.albumId) ?? nonEmpty(loader.links?.albumId) }
-    private var artistId: String? { nonEmpty(song.artistId) ?? nonEmpty(loader.links?.artistId) }
+    private var links: Song? { loader.foundLinks(for: song) ?? app.trackLinks.links(for: song.videoId) }
+    private var albumId: String? { nonEmpty(song.albumId) ?? nonEmpty(links?.albumId) }
+    private var artistId: String? { nonEmpty(song.artistId) ?? nonEmpty(links?.artistId) }
+    /// The links are still being looked up: their rows are there from the start, at their full
+    /// height, so nothing in the menu moves when the answer comes.
+    private var awaitsLinks: Bool { !isOffline && loader.linksSettledFor != song.videoId }
 
     private var panelWidth: CGFloat {
         let horizontalMargin: CGFloat = isRegularWidth ? 24 : 14
@@ -397,8 +401,8 @@ private struct PlayerSongMenuOverlay: View {
                                      subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, type: .album)
                 ))
             }
-        } else if loader.resolvingLinks {
-            FrostedMenuLoadingRow(symbol: AppSymbol.album, label: L10n.openAlbum)
+        } else if awaitsLinks {
+            FrostedMenuLoadingRow(symbol: AppSymbol.album, label: L10n.openAlbum, subtitle: nonEmpty(song.albumName))
         }
         if let artistId {
             FrostedMenuRow(
@@ -409,12 +413,12 @@ private struct PlayerSongMenuOverlay: View {
             ) {
                 openPage(.artist(
                     browseId: artistId,
-                    seed: BrowseItem(browseId: artistId, title: song.artist, subtitle: L10n.artist,
+                    seed: BrowseItem(browseId: artistId, title: song.nameOfArtist(opening: artistId, links: links), subtitle: L10n.artist,
                                      thumbnailUrl: nil, type: .artist)
                 ))
             }
-        } else if loader.resolvingLinks {
-            FrostedMenuLoadingRow(symbol: AppSymbol.artist, label: L10n.openArtist)
+        } else if awaitsLinks {
+            FrostedMenuLoadingRow(symbol: AppSymbol.artist, label: L10n.openArtist, subtitle: nonEmpty(song.artist))
         }
         FrostedMenuRow(
             symbol: "info.circle",
@@ -495,7 +499,7 @@ private struct PlayerSongMenuOverlay: View {
         do {
             try Task.checkCancellation()
             async let refreshMenu: Void = store.loadSongMenu(song.videoId)
-            async let links: Void = loader.resolveLinksIfNeeded(for: song, fromPlayer: true, isOffline: isOffline, repository: app.repository)
+            async let links: Void = loader.resolveLinksIfNeeded(for: song, fromPlayer: true, isOffline: isOffline, store: app.trackLinks)
             async let details: Void = loader.loadMediaDetailsIfNeeded(for: song, isOffline: isOffline, repository: app.repository)
             _ = await (refreshMenu, links, details)
         } catch is CancellationError {
@@ -720,6 +724,8 @@ struct FrostedMenuRow: View {
 struct FrostedMenuLoadingRow: View {
     let symbol: String
     let label: String
+    /// The line the finished row will carry, so the row is already its height.
+    var subtitle: String?
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -730,10 +736,18 @@ struct FrostedMenuLoadingRow: View {
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(ink.opacity(0.45))
                 .frame(width: 24)
-            Text(label)
-                .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(ink.opacity(0.45))
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(ink.opacity(0.45))
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(ink.opacity(0.30))
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             ProgressView()
                 .controlSize(.small)
                 .tint(ink)

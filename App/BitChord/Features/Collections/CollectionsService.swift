@@ -28,6 +28,12 @@ extension YTMusicRepository: HistoryEditing, PlaylistEditing, PlaylistReordering
 // account's sign-in state and the download library. A protocol so the view models are tested
 // against a fake (CollectionsTestSupport) rather than the network.
 
+extension CollectionsService {
+    /// A service with nothing to show early answers with the whole page.
+    func artistLanding(_ browseId: String) async throws -> ArtistPage { try await artistPage(browseId) }
+    func artistRest(of landing: ArtistPage) async -> ArtistPage { landing }
+}
+
 @MainActor
 protocol CollectionsService: AnyObject {
     /// Whether a YouTube Music account is signed in — every account write is refused without one.
@@ -49,6 +55,10 @@ protocol CollectionsService: AnyObject {
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage
     func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage
     func artistPage(_ browseId: String) async throws -> ArtistPage
+    /// The page as its first answer has it, to show at once.
+    func artistLanding(_ browseId: String) async throws -> ArtistPage
+    /// The same page with its songs and releases in full.
+    func artistRest(of landing: ArtistPage) async -> ArtistPage
     /// All pages, including an empty destination playlist. An incomplete read must throw.
     func allSongs(_ browseId: String) async throws -> [Song]
     func spotifyPlaylists() async throws -> [SpotifyPlaylist]
@@ -198,6 +208,8 @@ final class LiveCollectionsService: CollectionsService {
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage { try await repository.browseSongs(browseId: browseId) }
     func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage { try await repository.moreSongs(token: token) }
     func artistPage(_ browseId: String) async throws -> ArtistPage { try await repository.artistPage(browseId: browseId) }
+    func artistLanding(_ browseId: String) async throws -> ArtistPage { try await repository.artistLanding(browseId: browseId) }
+    func artistRest(of landing: ArtistPage) async -> ArtistPage { await repository.artistRest(of: landing) }
     func allSongs(_ browseId: String) async throws -> [Song] {
         do {
             let listing = try await repository.completeListing(browseId: browseId)

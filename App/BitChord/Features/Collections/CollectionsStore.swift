@@ -980,6 +980,21 @@ final class CollectionsStore {
         pageOrder.removeAll { old.contains($0) }
     }
 
+    /// An artist's songs for Play and Shuffle. Pressed while the full list is still on its way, they
+    /// wait a moment for it rather than play the first few alone.
+    func artistSongs(_ browseId: String, shown: [Song]) async -> [Song] {
+        await waitForWholePage(browseId, atMost: .milliseconds(1_500))
+        return pages[browseId]?.songs.value ?? shown
+    }
+
+    /// Returns once a page still filling in has its full lists, or `patience` has run out.
+    func waitForWholePage(_ browseId: String, atMost patience: Duration) async {
+        let deadline = ContinuousClock.now + patience
+        while incompletePages.contains(browseId), isPageLoading(browseId), ContinuousClock.now < deadline {
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+        }
+    }
+
     private func updatePage(_ browseId: String, _ change: (inout DetailPage) -> Void) {
         guard var page = pages[browseId] else { return }
         change(&page)
@@ -995,7 +1010,7 @@ final class CollectionsStore {
         let type = BrowseType.of(browseId: browseId, fallback: seed?.type ?? fallback)
         let generation = (pageGeneration[browseId] ?? 0) + 1
         pageGeneration[browseId] = generation
-        incompletePages.remove(browseId)
+        let wasIncomplete = incompletePages.remove(browseId) != nil
         loadingPages.insert(browseId)
         defer {
             if pageGeneration[browseId] == generation {
@@ -1005,7 +1020,13 @@ final class CollectionsStore {
         let title = seed?.title ?? pages[browseId]?.title ?? ""
         let subtitle = seed?.subtitle ?? pages[browseId]?.subtitle ?? ""
         let thumbnail = seed?.thumbnailUrl ?? pages[browseId]?.thumbnailUrl
-        pages[browseId] = DetailPage(browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnail, songs: .loading, type: type)
+        // An artist seen before stays on screen as they were while the page is asked for again.
+        let kept = type == .artist && pages[browseId]?.songs.value?.isEmpty == false
+        if kept {
+            if wasIncomplete { incompletePages.insert(browseId) }
+        } else {
+            pages[browseId] = DetailPage(browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnail, songs: .loading, type: type)
+        }
         forgetOldPages(opening: browseId)
 
         var loaded = DetailPage(browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnail, songs: .loading, type: type)
@@ -1029,19 +1050,36 @@ final class CollectionsStore {
             if pageGeneration[browseId] == generation { spotifyFetchTasks[browseId] = nil }
             return
         } else if type == .artist {
+            let asked = ContinuousClock.now
+            let subscribedBefore = pages[browseId]?.subscription
             do {
-                let artist = try await service.artistPage(browseId)
-                loaded.sections = artist.sections
-                if let art = artist.thumbnailUrl { loaded.thumbnailUrl = art }
-                if let name = artist.name, !name.isEmpty { loaded.title = name }
-                loaded.description = artist.description
-                loaded.subscriberCountText = artist.subscriberCountText
-                loaded.monthlyListenerCount = artist.monthlyListenerCount
-                loaded.subscription = artist.subscription
-                loaded.songs = artist.songs.isEmpty ? .error(L10n.noTracksHere) : .success(artist.songs.withArtwork(thumbnail ?? artist.thumbnailUrl))
+                let landing = try await service.artistLanding(browseId)
+                guard pageGeneration[browseId] == generation, listener == service.listenerKey else { return }
+                loaded.fill(from: landing, artwork: thumbnail)
+                var shown = subscribedBefore
+                // The first answer is a page worth reading; the full lists take several more.
+                if !kept, !landing.songs.isEmpty {
+                    pages[browseId] = loaded
+                    incompletePages.insert(browseId)
+                    shown = loaded.subscription
+                }
+                let firstMs = TrackLog.ms(since: asked)
+                let artist = await service.artistRest(of: landing)
+                // Stopped part way, the page stays marked unfinished and is asked for again.
+                guard !Task.isCancelled, pageGeneration[browseId] == generation, listener == service.listenerKey else { return }
+                loaded.fill(from: artist, artwork: thumbnail)
+                // Subscribed or not while the lists were on their way: that is the newer answer.
+                if let now = pages[browseId]?.subscription, now != shown { loaded.subscription = now }
+                incompletePages.remove(browseId)
+                TrackLog.i("Artist", "'\(loaded.title)' \(kept ? "shown at once from last time, refreshed" : "shown") after \(firstMs) ms; "
+                    + "all of it (\(artist.songs.count) songs, \(artist.sections.count) shelves) after \(TrackLog.ms(since: asked)) ms", about: nil)
             } catch is CancellationError {
                 return
             } catch {
+                guard !kept else {
+                    TrackLog.w("Artist", "'\(title)' couldn't be refreshed; last time's page stays", error: error, about: nil)
+                    return
+                }
                 loaded.songs = .error(error.localizedDescription)
             }
         } else {
@@ -1550,5 +1588,19 @@ extension AppRoute {
         case .album(let id, _), .playlist(let id, _), .artist(let id, _): return id
         default: return nil
         }
+    }
+}
+
+private extension DetailPage {
+    /// An artist page's answer, over what the card that opened it knew.
+    mutating func fill(from artist: ArtistPage, artwork: String?) {
+        sections = artist.sections
+        if let art = artist.thumbnailUrl { thumbnailUrl = art }
+        if let name = artist.name, !name.isEmpty { title = name }
+        description = artist.description
+        subscriberCountText = artist.subscriberCountText
+        monthlyListenerCount = artist.monthlyListenerCount
+        subscription = artist.subscription
+        songs = artist.songs.isEmpty ? .error(L10n.noTracksHere) : .success(artist.songs.withArtwork(artwork ?? artist.thumbnailUrl))
     }
 }

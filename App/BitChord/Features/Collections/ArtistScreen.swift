@@ -36,6 +36,9 @@ struct ArtistScreen: View {
     @State private var bar = DetailBarState()
     @State private var activeShelf: HomeShelf?
     @State private var headerArt: HeaderArt?
+    /// Apple Music's photo has had its chance: YouTube's shows if it still isn't here.
+    @State private var photoOverdue = false
+    private static let photoPatience: Duration = .milliseconds(1_500)
     @State private var renderedVideo: String?
     @State private var loadedLogo: (url: URL, image: UIImage)?
     @State private var signature: (request: SignatureRequest, ink: SignatureInk)?
@@ -139,7 +142,8 @@ struct ArtistScreen: View {
             .coordinateSpace(name: "artist")
             .background(ArtworkWash(palette: palette))
             .navigationDestination(item: $activeShelf) { shelf in
-                ArtistShelfGridPage(shelf: shelf, palette: palette, onOpen: open, onLongPress: longPress)
+                // Opened before the shelf was complete, the grid fills up with it.
+                ArtistShelfGridPage(shelf: page.sections.first { $0.title == shelf.title } ?? shelf, palette: palette, onOpen: open, onLongPress: longPress)
                     .navigationTitle(shelf.title)
             }
         }
@@ -147,23 +151,46 @@ struct ArtistScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: requestID) {
             guard let requestID else {
-                if headerArt?.browseId != page.browseId { headerArt = nil }
+                if headerArt?.browseId != browseId { headerArt = nil }
+                // An artist seen before has their picture up while the page is still being asked for.
+                if headerArt == nil, model.network.status.isOnline,
+                   let art = await AppleArtistArtRepository.shared.remembered(browseId) {
+                    let portrait = await decodedPortrait(of: art)
+                    if !Task.isCancelled {
+                        headerArt = HeaderArt(browseId: browseId, portrait: portrait, artwork: art)
+                    }
+                }
                 return
             }
+            guard headerArt?.browseId != requestID || headerArt?.portrait == nil else { return }
             do {
-                let art = await AppleArtistArtRepository.shared.art(for: page)
-                try Task.checkCancellation()
-                // Keep the original portrait visible until its replacement has actually decoded.
-                var portrait: String?
-                if let url = art?.heroURL,
-                   await ArtworkImageCache.shared.image(for: url, pixels: ArtworkSize.header) != nil {
-                    portrait = url.absoluteString
+                let asked = ContinuousClock.now
+                let isWhole = !store.incompletePages.contains(requestID)
+                var art = await AppleArtistArtRepository.shared.art(for: page, isWhole: isWhole)
+                if art == nil, !isWhole {
+                    // The first few titles didn't prove who this is; the full lists may.
+                    await store.waitForWholePage(requestID, atMost: .seconds(10))
+                    try Task.checkCancellation()
+                    art = await AppleArtistArtRepository.shared.art(
+                        for: store.page(requestID) ?? page, isWhole: !store.incompletePages.contains(requestID))
                 }
                 try Task.checkCancellation()
+                // Keep the original portrait visible until its replacement has actually decoded.
+                let portrait = await decodedPortrait(of: art)
+                try Task.checkCancellation()
                 headerArt = HeaderArt(browseId: requestID, portrait: portrait, artwork: art)
+                TrackLog.i("Artist", "'\(page.title)' picture: \(portrait == nil ? "YouTube's" : "Apple Music's"), settled "
+                    + "\(TrackLog.ms(since: asked)) ms after the page\(photoOverdue && portrait != nil ? ", over YouTube's" : "")", about: nil)
             } catch {
                 if !Task.isCancelled { DebugLog.w("ArtistScreen", "Artist artwork unavailable", error: error) }
             }
+        }
+        // One picture, not YouTube's and then Apple Music's over it: the page waits a moment for the
+        // second before it settles for the first.
+        .task(id: requestID) {
+            photoOverdue = false
+            guard requestID != nil, (try? await Task.sleep(for: Self.photoPatience)) != nil else { return }
+            photoOverdue = true
         }
         .task(id: signatureID) {
             guard let signatureID else {
@@ -207,6 +234,8 @@ struct ArtistScreen: View {
                 || loadedListener != listener
                 || store.page(browseId) == nil
                 || (store.page(browseId)?.songs.isLoading == true && !store.isPageLoading(browseId))
+                // Left before the full lists had come.
+                || (store.incompletePages.contains(browseId) && !store.isPageLoading(browseId))
             guard needsLoad else { return }
             opened = true
             loadedListener = listener
@@ -269,8 +298,17 @@ struct ArtistScreen: View {
         .detailHideTopScrollEdge()
     }
 
+    /// Apple Music's portrait, once it can be drawn.
+    private func decodedPortrait(of art: AppleArtistArt?) async -> String? {
+        guard let url = art?.heroURL,
+              await ArtworkImageCache.shared.image(for: url, pixels: ArtworkSize.header) != nil else { return nil }
+        return url.absoluteString
+    }
+
     private func portrait(for page: DetailPage) -> String? {
-        guard headerArt?.browseId == page.browseId else { return page.thumbnailUrl }
+        guard headerArt?.browseId == page.browseId else {
+            return photoOverdue || !model.network.status.isOnline ? page.thumbnailUrl : nil
+        }
         return headerArt?.portrait ?? page.thumbnailUrl
     }
 
@@ -355,10 +393,16 @@ struct ArtistScreen: View {
                 }
             }
             PlayPill(fill: playColor(on: palette)) {
-                player.play(songs, startAt: 0, source: source(page))
+                Task {
+                    let all = await store.artistSongs(browseId, shown: songs)
+                    player.play(all, startAt: 0, source: source(page))
+                }
             }
             CircleIconButton(symbol: AppSymbol.shuffle, label: L10n.shuffle, haptic: .resume, identifier: "detail.shuffle") {
-                player.shufflePlay(songs, source: source(page))
+                Task {
+                    let all = await store.artistSongs(browseId, shown: songs)
+                    player.shufflePlay(all, source: source(page))
+                }
             }
         }
         .frame(maxWidth: .infinity)

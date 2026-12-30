@@ -831,30 +831,42 @@ public final class YTMusicRepository: Sendable {
     /// fetched to fill the list out, and every release shelf with a "more" link (Albums, Singles &
     /// EPs) is fetched in full.
     public func artistPage(browseId: String) async throws -> ArtistPage {
+        await artistRest(of: try await artistLanding(browseId: browseId))
+    }
+
+    /// The artist page as YouTube's first answer has it: the header, the top few songs, and the
+    /// first of each kind of release. One request, where the whole page takes half a dozen.
+    public func artistLanding(browseId: String) async throws -> ArtistPage {
         try await call("artist:\(browseId)") {
-            var page = InnerTubeParser.parseArtistPage(try await self.client.browse(browseId))
-            let moreSongs = page.moreSongsBrowseId
-            async let fullSongs: [Song]? = self.fullSongList(moreSongs)
-            let sections = page.sections
-            let fullShelves = await withTaskGroup(of: (Int, HomeShelf).self) { group -> [HomeShelf] in
-                for (index, shelf) in sections.enumerated() {
-                    group.addTask {
-                        guard let more = shelf.moreBrowseId,
-                              let items = try? await self.itemsPaged(more, params: shelf.moreParams),
-                              !items.isEmpty else { return (index, shelf) }
-                        var full = shelf
-                        full.items = items
-                        return (index, full)
-                    }
-                }
-                var collected: [(Int, HomeShelf)] = []
-                for await result in group { collected.append(result) }
-                return collected.sorted { $0.0 < $1.0 }.map(\.1)
-            }
-            if let songs = await fullSongs, !songs.isEmpty { page.songs = songs }
-            page.sections = fullShelves
-            return page
+            InnerTubeParser.parseArtistPage(try await self.client.browse(browseId))
         }
+    }
+
+    /// ``artistLanding(browseId:)``'s page with its lists in full. A list that can't be had stays as
+    /// the landing page showed it.
+    public func artistRest(of landing: ArtistPage) async -> ArtistPage {
+        var page = landing
+        let moreSongs = page.moreSongsBrowseId
+        async let fullSongs: [Song]? = self.fullSongList(moreSongs)
+        let sections = page.sections
+        let fullShelves = await withTaskGroup(of: (Int, HomeShelf).self) { group -> [HomeShelf] in
+            for (index, shelf) in sections.enumerated() {
+                group.addTask {
+                    guard let more = shelf.moreBrowseId,
+                          let items = try? await self.itemsPaged(more, params: shelf.moreParams),
+                          !items.isEmpty else { return (index, shelf) }
+                    var full = shelf
+                    full.items = items
+                    return (index, full)
+                }
+            }
+            var collected: [(Int, HomeShelf)] = []
+            for await result in group { collected.append(result) }
+            return collected.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+        if let songs = await fullSongs, !songs.isEmpty { page.songs = songs }
+        page.sections = fullShelves
+        return page
     }
 
     private func fullSongList(_ playlistBrowseId: String?) async -> [Song]? {
