@@ -221,7 +221,7 @@ enum NetEaseMatch {
         #"\b(?:official|video|audio|lyrics?|lyrical|visuali[sz]er|full|song|remaster(?:ed)?|version|edit|mix|remix|live|acoustic|feat|ft|from)\b"#,
         caseInsensitive: true)
     /// Another take of the song, not another language.
-    private static let take = Pattern(
+    static let take = Pattern(
         #"[(\[\-–—|][^)\]]*\b(?:instrumental|karaoke|live|remix|unplugged|acoustic|cover|reprise|lo-?fi|slowed|sped|version)\b"#,
         caseInsensitive: true)
     private static let dash = Pattern(#"\s+[-–—|]+\s+"#)

@@ -192,13 +192,15 @@ final class SourceResolverTests: XCTestCase {
                           directSourceWait: TimeInterval = SourceResolver.directSourceWait,
                           aheadSourceWait: TimeInterval = SourceResolver.aheadSourceWait,
                           substituteTimeout: TimeInterval = SourceResolver.substituteTimeout,
-                          directLookups: DirectLookups = DirectLookups(defaults: nil)) -> (SourceResolver, SourceRegistry) {
-        let environment = SourceEnvironment(
+                          directLookups: DirectLookups = DirectLookups(defaults: nil),
+                          jioSaavnIsBackup: Bool = false) -> (SourceResolver, SourceRegistry) {
+        var environment = SourceEnvironment(
             session: media.makeSession(),
             deviceCodecs: .fixed(true),
             dolbyAtmosEnabled: { atmos },
             youTubeStreams: youTube
         )
+        environment.includesNetEase = jioSaavnIsBackup
         let byId = Dictionary(uniqueKeysWithValues: sources.map { ($0.configId, $0) })
         let registry = SourceRegistry(store: nil, environment: environment, factory: { config, _ in
             byId[config.id] ?? FakeSource(config.id, after: 0, format: nil, kind: config.kind)
@@ -232,6 +234,58 @@ final class SourceResolverTests: XCTestCase {
         XCTAssertEqual(found?.1.format.kbps, 320)
         XCTAssertLessThan(Date().timeIntervalSince(started), 1, "it waited for the slow source")
         XCTAssertTrue(slow.asked)
+    }
+
+    // MARK: JioSaavn as BitChord N's backup
+
+    /// Past the time another source would be asked alongside, JioSaavn still waits: its 320 would
+    /// beat a lossless copy that was only slow.
+    @MainActor
+    func testTheBackupWaitsForASlowLosslessSource() async throws {
+        let slow = FakeSource("NetEase", after: 2_400, format: StreamFormat(codec: "flac"), kind: .addon)
+        let backup = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
+        let (resolver, _) = resolver(jioSaavnIsBackup: true)
+        let found = try await resolver.bestAcross([slow, backup], raceTarget(), .lossless)
+        XCTAssertEqual(found?.0.displayName, "NetEase")
+        XCTAssertFalse(backup.asked)
+    }
+
+    /// Two add-ons, one slow: the quick one's "no" isn't the backup's turn yet.
+    @MainActor
+    func testTheBackupWaitsForEverySourceBeforeIt() async throws {
+        let slow = FakeSource("NetEase", after: 2_600, format: StreamFormat(codec: "flac"), kind: .addon)
+        let empty = FakeSource("Muzo", after: 5, format: nil, kind: .addon)
+        let backup = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
+        let (resolver, _) = resolver(jioSaavnIsBackup: true)
+        let found = try await resolver.bestAcross([slow, empty, backup], raceTarget(), .lossless)
+        XCTAssertEqual(found?.0.displayName, "NetEase")
+        XCTAssertTrue(empty.asked)
+        XCTAssertFalse(backup.asked)
+    }
+
+    /// Everyone has said no, so nobody is asked again for something better while it plays: that
+    /// would count twice towards an add-on's daily limit.
+    @MainActor
+    func testTheBackupPlaysWhenNobodyHasTheSongAndNobodyIsAskedAgain() async throws {
+        let empty = FakeSource("NetEase", after: 5, format: nil, kind: .addon)
+        let alsoEmpty = FakeSource("Muzo", after: 5, format: nil, kind: .addon)
+        let backup = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
+        let (resolver, _) = resolver(jioSaavnIsBackup: true)
+        let found = try await resolver.bestAcross([empty, alsoEmpty, backup], raceTarget(), .lossless)
+        XCTAssertEqual(found?.0.displayName, "JioSaavn")
+        XCTAssertEqual(found?.1.belowRequest, false)
+    }
+
+    /// One that couldn't be reached may well have it lossless: it is worth a second look.
+    @MainActor
+    func testASourceThatCouldNotAnswerIsStillLookedAtAgain() async throws {
+        let down = FakeSource("NetEase", after: 5, format: nil, kind: .addon)
+        down.fails = true
+        let backup = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
+        let (resolver, _) = resolver(jioSaavnIsBackup: true)
+        let found = try await resolver.bestAcross([down, backup], raceTarget(), .lossless)
+        XCTAssertEqual(found?.0.displayName, "JioSaavn")
+        XCTAssertEqual(found?.1.belowRequest, true)
     }
 
     @MainActor
@@ -891,6 +945,9 @@ final class FakeSource: MusicSource, @unchecked Sendable {
     private let lock = NSLock()
     private var _asked = false
     private var _cancelled = false
+    private var _failedAt: Date?
+    /// Can't answer, as opposed to not having the song.
+    var fails = false
     private var _streamed: [String] = []
 
     init(_ name: String, after milliseconds: UInt64, format: StreamFormat?, kind: SourceKind = .jioSaavn,
@@ -908,6 +965,7 @@ final class FakeSource: MusicSource, @unchecked Sendable {
     var asked: Bool { lock.withLock { _asked } }
     var cancelled: Bool { lock.withLock { _cancelled } }
     var streamedIds: [String] { lock.withLock { _streamed } }
+    var lastFailure: Date? { lock.withLock { _failedAt } }
 
     func health() async -> SourceHealth { .ok() }
 
@@ -919,6 +977,7 @@ final class FakeSource: MusicSource, @unchecked Sendable {
             lock.withLock { _cancelled = true }
             throw error
         }
+        if fails { lock.withLock { _failedAt = Date() } }
         if let candidates { return candidates }
         guard format != nil else { return [] }
         return [Song(videoId: "\(configId)-1", title: "Paniyon Sa", artist: "Atif Aslam", durationText: "2:00")]

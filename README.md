@@ -9,7 +9,7 @@ It is a separate app from [BitChord](https://github.com/lalith14/BitChord), with
 | Part | From |
 |---|---|
 | Search, Home, recommendations, library, playlists | YouTube Music |
-| Sound | NetEase first, YouTube when NetEase doesn't have the song or is slow |
+| Sound | NetEase first, then your add-ons, then JioSaavn (320 kbps). YouTube when none has the song or they are slow |
 
 When a film song comes in several languages, the app picks the one you tapped. If it can't tell which is right, YouTube plays.
 
@@ -21,7 +21,8 @@ When a film song comes in several languages, the app picks the one you tapped. I
 ## Good to know
 
 - NetEase is asked through [ncm.squid.wtf](https://ncm.squid.wtf), which is not an official NetEase service. It sees the song names and can slow down or stop at any time.
-- Songs belong to NetEase and their rights holders. Check their terms before you use this.
+- JioSaavn is asked directly, and only for songs the sources before it can't give. You can switch it off in Settings.
+- Songs belong to NetEase, JioSaavn and their rights holders. Check their terms before you use this.
 
 ## Credits
 

@@ -577,7 +577,10 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         guard target.title.nonBlank != nil, !target.isVideo else { return nil }
         let active = registry.activeForPlayback(request)
         guard let youtube = active.first(where: { $0.kind == .youtube }) else { return nil }
-        let quick = Self.rankedAbove(youtube.configId, active).filter { $0.kind.worthPrefetching }
+        let ranked = Self.rankedAbove(youtube.configId, active)
+        let quick = ranked.filter { $0.kind.worthPrefetching }
+        // BitChord N asks JioSaavn last: got ready ahead, its 320 would play before NetEase was asked.
+        if environment.includesNetEase, quick.count < ranked.count { return nil }
         guard !quick.isEmpty, let (source, stream) = try await bestAcross(quick, target, request.tier) else { return nil }
         SourcesLog.d("warmed: '\(target.title)' from \(source.displayName) at \(stream.format.summary)")
         return stream
@@ -891,11 +894,18 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             // The sources that have given a link they are still to send sound from.
             let linkGiven = SourceMarks()
             var givenLonger = Set<Int>()
+            // BitChord N's JioSaavn is a backup: 320 kbps, and quick enough to beat a lossless copy
+            // that is only a moment away. It is asked once everything before it has answered.
+            let backups = environment.includesNetEase ? Set(sources.indices.filter { sources[$0].kind == .jioSaavn }) : []
+            // Whether a source before it couldn't answer, rather than not having the song.
+            var someCouldNotSay = false
 
             /// Starts the next source worth asking; false when none is left. Copies of the add-on
             /// `held` are left waiting.
             func askNext(_ group: inout ThrowingTaskGroup<TurnEvent, Error>, besides held: String? = nil) -> Bool {
-                while let position = waiting.firstIndex(where: { held == nil || Self.sameAddOnKey(sources[$0]) != held }) {
+                while let position = waiting.firstIndex(where: {
+                    (held == nil || Self.sameAddOnKey(sources[$0]) != held) && (running.isEmpty || !backups.contains($0))
+                }) {
                     let index = waiting.remove(at: position)
                     let source = sources[index]
                     if hadNothing.contains(Self.sameAddOnKey(source)) {
@@ -906,6 +916,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                     if let until = source.restingUntil, !kept.contains(source.configId) {
                         SourcesLog.d("\(source.displayName) is resting (too many requests, or not responding) until "
                             + "\(AddonClient.clock(until)); skipped for '\(target.title)'")
+                        someCouldNotSay = true
                         continue
                     }
                     SourcesLog.d("asking \(source.displayName) for '\(target.title)' (\(index + 1) of \(sources.count), one at a time)")
@@ -971,7 +982,12 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             while let event = try await group.next() {
                 switch event {
                 case .slow(let index):
-                    guard running.contains(index), let next = waiting.first else { continue }
+                    guard running.contains(index), !waiting.isEmpty else { continue }
+                    guard let next = waiting.first(where: { !backups.contains($0) }) else {
+                        SourcesLog.d("\(sources[index].displayName) hasn't answered '\(target.title)' in \(Int(Self.turnPatience)) s; "
+                            + "JioSaavn is the backup and waits for its answer")
+                        continue
+                    }
                     if !linkGiven.contains(index), let youTubeId = target.youTubeId,
                        missing.minutesAgo(Self.missingKey(sources[index], youTubeId, tier)) != nil {
                         let key = Self.sameAddOnKey(sources[index])
@@ -998,7 +1014,14 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 case .answer(let index, let stream, let failed):
                     running.remove(index)
                     let source = sources[index]
-                    if let stream {
+                    if var stream {
+                        if backups.contains(index) {
+                            // The others have just said they don't have it. Marked as less than was
+                            // asked for, it would send them the same question again while it plays.
+                            if !someCouldNotSay { stream.belowRequest = false }
+                            SourcesLog.d("backup: '\(target.title)' plays from JioSaavn, as "
+                                + (someCouldNotSay ? "not every source before it could answer" : "no source before it has the song"))
+                        }
                         let unasked = waiting.count
                         SourcesLog.d("\(source.displayName) had '\(target.title)'"
                             + (running.isEmpty ? "" : "; stopped the \(running.count) still looking")
@@ -1006,7 +1029,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                         group.cancelAll()
                         return (source, stream)
                     }
-                    if !failed { hadNothing.insert(Self.sameAddOnKey(source)) }
+                    if failed { someCouldNotSay = true } else { hadNothing.insert(Self.sameAddOnKey(source)) }
                     if !askNext(&group), running.isEmpty {
                         SourcesLog.d("no source left to ask for '\(target.title)', known after \(TrackLog.ms(since: started))ms")
                         return nil

@@ -25,6 +25,10 @@ public struct JioSaavnSong: Decodable, Hashable, Sendable {
     /// false; asking the CDN for `_320` anyway does not produce one.
     public var has320: String
     public var primaryArtists: [Artist]
+    /// The language it is filed under: `"tamil"`, `"telugu"`, or `"instrumental"`.
+    public var language: String
+    /// Who wrote the music, separate from who is credited for the song.
+    public var composer: String
 
     public var isExplicit: Bool {
         explicitContent == "1" || explicitContent.lowercased() == "true"
@@ -43,6 +47,8 @@ public struct JioSaavnSong: Decodable, Hashable, Sendable {
         duration = ""
         has320 = ""
         primaryArtists = []
+        language = ""
+        composer = ""
     }
 
     public init(from decoder: Decoder) throws {
@@ -52,6 +58,7 @@ public struct JioSaavnSong: Decodable, Hashable, Sendable {
         // the entities; decoding them keeps `&amp;` from reaching the matcher as the word "amp".
         title = JioSaavnService.unescapeHTML(c.lenientString("title") ?? "")
         image = c.lenientString("image") ?? ""
+        language = c.lenientString("language") ?? ""
         explicitContent = c.lenientString("explicit_content") ?? ""
         let more = (try? c.nestedContainer(keyedBy: AnyCodingKey.self, forKey: AnyCodingKey("more_info")))
         album = JioSaavnService.unescapeHTML(more?.lenientString("album") ?? "")
@@ -59,6 +66,7 @@ public struct JioSaavnSong: Decodable, Hashable, Sendable {
         encryptedMediaURL = more?.lenientString("encrypted_media_url") ?? ""
         duration = more?.lenientString("duration") ?? ""
         has320 = more?.lenientString("320kbps") ?? ""
+        composer = JioSaavnService.unescapeHTML(more?.lenientString("music") ?? "")
         var artists: [Artist] = []
         if let map = try? more?.nestedContainer(keyedBy: AnyCodingKey.self, forKey: AnyCodingKey("artistMap")) {
             for entry in map.lenientArray("primary_artists", of: JSONValue.self) {
@@ -92,11 +100,11 @@ public struct JioSaavnService: Sendable {
         self.baseURL = baseURL
     }
 
-    /// Up to ten songs for `query`; empty on any failure (logged), as on Android.
-    public func searchSongs(_ query: String) async -> [JioSaavnSong] {
+    /// Up to `rows` songs for `query`; empty on any failure (logged), as on Android.
+    public func searchSongs(_ query: String, rows: Int = 10) async -> [JioSaavnSong] {
         do {
             let data = try await get([
-                ("__call", "search.getResults"), ("q", query), ("p", "1"), ("n", "10"),
+                ("__call", "search.getResults"), ("q", query), ("p", "1"), ("n", String(rows)),
             ])
             return Self.parseSearch(data)
         } catch {

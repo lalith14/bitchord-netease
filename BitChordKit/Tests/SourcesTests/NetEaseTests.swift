@@ -169,11 +169,11 @@ final class NetEaseTests: XCTestCase {
         environment.includesNetEase = true
         let registry = SourceRegistry(store: nil, environment: environment)
         XCTAssertEqual(registry.configs.first?.isBuiltInNetEase, true)
-        XCTAssertEqual(registry.active().map(\.displayName), ["NetEase", "YouTube Music"])
+        XCTAssertEqual(registry.active().map(\.displayName), ["NetEase", "JioSaavn", "YouTube Music"])
         registry.remove(NetEaseCatalogue.sourceID)
         XCTAssertEqual(registry.configs.filter(\.isBuiltInNetEase).count, 1)
         registry.setEnabled(NetEaseCatalogue.sourceID, false)
-        XCTAssertEqual(registry.active().map(\.kind), [.youtube])
+        XCTAssertEqual(registry.active().map(\.kind), [.jioSaavn, .youtube])
     }
 
     // MARK: Words

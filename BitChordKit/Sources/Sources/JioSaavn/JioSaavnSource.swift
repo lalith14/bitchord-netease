@@ -35,7 +35,49 @@ public final class JioSaavnSource: MusicSource, @unchecked Sendable {
             }.joined(separator: "; ")
             SourcesLog.d("  ✓ JioSaavn returned \(results.count) tracks: \(preview)")
         }
-        return results.prefix(max(limit, 0)).map { raw in
+        return songs(results, limit: limit)
+    }
+
+    /// For a song to play: only copies in the language asked for (``JioSaavnMatch``), or none.
+    public func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?,
+                       target: TrackMatcher.Target?) async throws -> [Song] {
+        guard let target else { return try await search(query, limit: limit, waitForAll: waitForAll, tier: tier) }
+        // The next search is a looser one (the title alone). It may leave a language out, and make
+        // the one left look like the only one there is.
+        let key = "\(target.title)|\(target.artist)|\(target.durationSec ?? 0)|\(target.album ?? "")"
+        guard !unsure.contains(key) else { return [] }
+        let started = ContinuousClock.now
+        let rows = await service.searchSongs(query, rows: Self.rowsForAMatch)
+        try Task.checkCancellation()
+        let choice = JioSaavnMatch.choose(JioSaavnService.prioritizeExplicit(rows), for: target)
+        if choice.isUnsure { unsure.add(key) }
+        SourcesLog.d("JioSaavn search '\(target.title)' by '\(target.artist)' (asked '\(query)'): \(rows.count) songs, "
+            + "\(choice.songs.isEmpty ? "none used" : "kept \(choice.songs.count)"): \(choice.reason), "
+            + "in \(TrackLog.ms(since: started))ms")
+        return songs(choice.songs, limit: limit)
+    }
+
+    /// Enough to see every language of a song: ten can be ten albums of one.
+    static let rowsForAMatch = 20
+
+    /// The songs whose language couldn't be told, for a while.
+    private let unsure = Unsure()
+    private final class Unsure: @unchecked Sendable {
+        private let lock = NSLock()
+        private var kept: [String: Date] = [:]
+        func contains(_ key: String) -> Bool {
+            lock.withLock { kept[key].map { Date().timeIntervalSince($0) < 10 * 60 } ?? false }
+        }
+        func add(_ key: String) {
+            lock.withLock {
+                if kept.count >= 50 { kept.removeAll() }
+                kept[key] = Date()
+            }
+        }
+    }
+
+    private func songs(_ results: [JioSaavnSong], limit: Int) -> [Song] {
+        results.prefix(max(limit, 0)).map { raw in
             let artists = raw.primaryArtists.map(\.name).joined(separator: ", ")
             return Song(
                 videoId: SourceRegistry.trackKey(configId: configId, trackId: raw.id),

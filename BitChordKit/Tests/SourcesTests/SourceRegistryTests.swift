@@ -228,6 +228,23 @@ final class SourceRegistryTests: XCTestCase {
         XCTAssertEqual(afterFuture.configs.map(\.id), registry.configs.map(\.id))
     }
 
+    /// BitChord N build 1 kept JioSaavn off. Build 2 turns it on, once.
+    func testBitChordNTurnsJioSaavnOnOnceAndALaterOffStays() throws {
+        let store = SourceConfigStore(store: JSONFileStore(directory: try makeTemporaryDirectory()))
+        var environment = SourceEnvironment(session: URLProtocolStub().makeSession(), deviceCodecs: .fixed(false), dolbyAtmosEnabled: { false })
+        environment.includesNetEase = true
+        let buildOne = #"{"jioSaavnOptInV1":true,"sources":[{"id":"mine","kind":"ADDON","label":"Mine","baseUrl":"https://mine.example/tok","enabled":true},{"id":"jio","kind":"JIOSAAVN","label":"","baseUrl":"","enabled":false}]}"#
+        try FileManager.default.createDirectory(at: store.store.directory, withIntermediateDirectories: true)
+        try Data(buildOne.utf8).write(to: store.store.url(for: SourceConfigStore.fileName))
+
+        let updated = SourceRegistry(store: store, environment: environment)
+        XCTAssertEqual(updated.active().map(\.kind), [.addon, .addon, .jioSaavn, .youtube])
+        updated.setEnabled("jio", false)
+        let relaunched = SourceRegistry(store: store, environment: environment)
+        XCTAssertEqual(relaunched.config("jio")?.enabled, false)
+        XCTAssertNotNil(relaunched.config("mine"))
+    }
+
     func testAStoredListThatCannotBeReadIsNotOverwrittenWithTheSeeds() throws {
         let directory = try makeTemporaryDirectory()
         let store = SourceConfigStore(store: JSONFileStore(directory: directory))

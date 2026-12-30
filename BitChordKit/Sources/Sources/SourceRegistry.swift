@@ -60,10 +60,17 @@ public final class SourceRegistry {
             after.insert(NetEaseCatalogue.config, at: 0)
             SourcesLog.i("the built-in NetEase was added as the first source")
         }
+        // BitChord N's backup for songs NetEase and the add-ons don't have. Turned on once: a later
+        // "off" stays off.
+        let turnsOnBackup = environment.includesNetEase && !loaded.jioSaavnBackupV1
+        if turnsOnBackup, let index = after.firstIndex(where: { $0.kind == .jioSaavn && !$0.enabled }) {
+            after[index].enabled = true
+            SourcesLog.i("JioSaavn was turned on, as the backup after the other sources")
+        }
         publish(after, persist: false)
         // Written in one go with the marker: a process dying between recording the marker and the
         // disabled source would otherwise let the next launch silently restore the old on state.
-        if storeIsReadable, after != loaded.sources || !loaded.jioSaavnOptInV1 {
+        if storeIsReadable, after != loaded.sources || !loaded.jioSaavnOptInV1 || turnsOnBackup {
             store?.save(.init(sources: after, jioSaavnOptInV1: true))
         }
     }
@@ -446,10 +453,13 @@ public struct SourceConfigStore: Sendable {
         public var sources: [SourceConfig]
         /// The one-shot migration marker: existing users must opt in to JioSaavn again.
         public var jioSaavnOptInV1: Bool
+        /// The other way round, once, in BitChord N: JioSaavn on as its backup. Every save records it.
+        public var jioSaavnBackupV1: Bool
 
         public init(sources: [SourceConfig] = [], jioSaavnOptInV1: Bool = false) {
             self.sources = sources
             self.jioSaavnOptInV1 = jioSaavnOptInV1
+            jioSaavnBackupV1 = jioSaavnOptInV1
         }
 
         /// One entry at a time: an entry naming a kind this build no longer has must not take every
@@ -461,12 +471,14 @@ public struct SourceConfigStore: Sendable {
             if dropped > 0 { SourcesLog.w("dropping \(dropped) unreadable stored source(s)") }
             sources = entries.compactMap(\.value)
             jioSaavnOptInV1 = c.lenientBool("jioSaavnOptInV1") ?? false
+            jioSaavnBackupV1 = c.lenientBool("jioSaavnBackupV1") ?? false
         }
 
         public func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: AnyCodingKey.self)
             try c.encode(sources, forKey: AnyCodingKey("sources"))
             try c.encode(jioSaavnOptInV1, forKey: AnyCodingKey("jioSaavnOptInV1"))
+            try c.encode(jioSaavnBackupV1, forKey: AnyCodingKey("jioSaavnBackupV1"))
         }
     }
 
