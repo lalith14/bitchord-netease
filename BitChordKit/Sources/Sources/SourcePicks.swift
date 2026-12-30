@@ -36,6 +36,8 @@ public final class SourcePicks: @unchecked Sendable {
     /// Oldest first, which is what the caps drop.
     private var picks: [Row]
     private var served: [Row]
+    /// Songs whose pick was undone while its copy still played: that copy isn't for the next play.
+    private var undone: Set<String> = []
 
     /// - Parameter defaults: where they are kept; nil keeps them for as long as the instance lives.
     public init(defaults: UserDefaults?) {
@@ -75,6 +77,15 @@ public final class SourcePicks: @unchecked Sendable {
             if served.count > Self.mostServed { served.removeFirst(served.count - Self.mostServed) }
             write(served, Self.servedKey)
         }
+    }
+
+    public func noteUndone(_ videoId: String) {
+        lock.withLock { _ = undone.insert(videoId) }
+    }
+
+    /// Whether ``noteUndone(_:)`` was called for a song since this was last asked.
+    public func takeUndone(_ videoId: String) -> Bool {
+        lock.withLock { undone.remove(videoId) != nil }
     }
 
     /// Called with the lock held.

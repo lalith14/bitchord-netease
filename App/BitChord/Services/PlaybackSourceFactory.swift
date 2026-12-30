@@ -479,12 +479,16 @@ final class PlaybackSourceFactory {
         upgradeSlotOrigins[key] = origin
     }
 
-    /// Drops every copy of `song` from a source above YouTube but the one playing, after the listener
-    /// moved it: `cachedCopy` plays whichever is whole on disk, whoever it came from.
+    /// Which of a song's copies on disk aren't from the source the listener picked for it, by video id
+    /// and the copies' keys. Dropped as the song opens: `cachedCopy` plays whichever is whole, whoever
+    /// it came from, and a new copy written over another's bytes is neither.
+    var strayCopies: @Sendable (String, [AudioCacheKey]) -> [AudioCacheKey] = { _, _ in [] }
+
+    /// Drops every copy of `song` from a source above YouTube but the one it was just moved onto.
     func keepOnlyPlayingCopy(of song: Song) async {
         readAheadStreams.forget(song.videoId)
         guard let cache else { return }
-        let playing = playingCacheKey(for: song.videoId)
+        let playing = renditionTag(for: song).map { AudioCacheKey(trackID: song.videoId, rendition: $0) } ?? playingCacheKey(for: song.videoId)
         for copy in await cache.renditions(ofTrack: song.videoId) where copy.key != playing && (copy.key.isSubstitute || Self.isUpgradeCopy(copy.key)) {
             await cache.discardRendition(copy.key)
             upgradeSlotOrigins[copy.key] = nil
@@ -683,6 +687,7 @@ final class PlaybackSourceFactory {
         let itemID = engineItemID(for: song)
         let sourceKey = SourceRegistry.parseTrackKey(song.videoId)
         let playingKeys = self.playingKeys
+        let strayCopies = self.strayCopies
         let readAheadStreams = self.readAheadStreams
         let lookupJoinWait = self.lookupJoinWait
         let youTubeReadyDelay = self.youTubeReadyDelay
@@ -710,7 +715,15 @@ final class PlaybackSourceFactory {
                     // device, so it starts off the disk and any better copy swaps in afterwards.
                     let fromBackup = song.playbackSourceId == LocalBrowseID.offlineBackup
                     let asksFirst = wanted.waitsForSources && canSubstitute(wanted) && !fromBackup
-                    let known = await cache.renditions(ofTrack: song.videoId)
+                    var known = await cache.renditions(ofTrack: song.videoId)
+                    if !pinned, !isOffline() {
+                        for key in strayCopies(song.videoId, known.map(\.key)) {
+                            await cache.discardRendition(key)
+                            known.removeAll { $0.key == key }
+                            TrackLog.d(PlaybackSourceFactory.logCategory, "'\(song.title)': the copy under \(key) isn't from the source wanted now; dropped",
+                                       about: song.videoId)
+                        }
+                    }
                     cachedKey = PlaybackSourceFactory.cachedCopy(
                         among: known, videoId: song.videoId, pinned: pinned,
                         wantsLossless: wanted.wantsLossless, atmosAllowed: atmos, offline: isOffline(),

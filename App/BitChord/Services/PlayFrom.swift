@@ -28,7 +28,9 @@ final class PlayFrom {
     @ObservationIgnored private let resolver: SourceResolver
     @ObservationIgnored private let picks: SourcePicks
     @ObservationIgnored private let request: @Sendable () -> StreamRequest
-    @ObservationIgnored weak var player: PlayerController?
+    @ObservationIgnored weak var player: PlayerController? {
+        didSet { player?.sources.strayCopies = { [picks] in Self.strays(among: $1, of: $0, picks) } }
+    }
     @ObservationIgnored private var job: Task<Void, Never>?
     /// Which press the running job answers, so an older one ending can't clear a newer one's spinner.
     @ObservationIgnored private var press = 0
@@ -127,12 +129,23 @@ final class PlayFrom {
     }
 
     /// The name a source's copy is filed under in ``SourcePicks``; nil for YouTube's.
-    private static func slot(of key: AudioCacheKey) -> String? {
+    nonisolated private static func slot(of key: AudioCacheKey) -> String? {
         if PlaybackSourceFactory.isUpgradeCopy(key) { return key.rendition }
         return key.isSubstitute ? substituteSlot : nil
     }
 
-    private static let substituteSlot = "alt"
+    nonisolated private static let substituteSlot = "alt"
+
+    /// See ``PlaybackSourceFactory/strayCopies``.
+    nonisolated private static func strays(among keys: [AudioCacheKey], of videoId: String, _ picks: SourcePicks) -> [AudioCacheKey] {
+        let undone = picks.takeUndone(videoId)
+        let pick = picks.pick(for: videoId)
+        guard undone || pick != nil else { return [] }
+        return keys.filter { key in
+            guard let slot = slot(of: key) else { return false }
+            return pick == nil || picks.served(videoId, rendition: slot)?.configId != pick?.configId
+        }
+    }
 
     /// The player's stream was resolved: whose it is, kept for when the copy plays off the disk.
     func noteServing(_ stream: ResolvedStream, song: Song) {
@@ -214,6 +227,7 @@ final class PlayFrom {
             if let found, found.sourceConfigId != from {
                 let outcome = await swap(song, onto: found)
                 guard !Task.isCancelled else { return }
+                if outcome == .nextTime || outcome == .movedOn { picks.noteUndone(song.videoId) }
                 log("'\(song.title)' in order: \(found.sourceConfigId.flatMap { self.registry.config($0)?.displayName } ?? "a source"), \(outcome)", song)
             } else {
                 log("'\(song.title)' in order: " + (found == nil ? "no source answered with it" : "the same source") + "; nothing to swap", song)
@@ -227,8 +241,9 @@ final class PlayFrom {
         OriginalVersion.shared.unpin(song.videoId)
         player.sources.streamChoice.allowSubstitutes(for: song.videoId)
         let outcome = await upgrades.swapIn(stream, for: song)
-        // The next play must not open another source's copy off the disk.
-        if outcome != .didNotOpen, !Task.isCancelled { await player.sources.keepOnlyPlayingCopy(of: song) }
+        // The next play must not open another source's copy off the disk (one still playing is
+        // dropped as the song next opens, see ``PlaybackSourceFactory/strayCopies``).
+        if outcome == .playing, !Task.isCancelled { await player.sources.keepOnlyPlayingCopy(of: song) }
         return outcome
     }
 
