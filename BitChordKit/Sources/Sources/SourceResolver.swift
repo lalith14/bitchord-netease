@@ -763,7 +763,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 return ok
             }
         ) else { return nil }
-        guard Self.beatsYouTubeAac(stream.format) else {
+        guard stream.format.isLossless == true || stream.format.isDolbyAtmos || Self.beatsYouTubeAac(stream.format) else {
             SourcesLog.d("best offered for '\(target.title)' is \(source.displayName)'s \(stream.format.summary); taking YouTube's AAC over that")
             return nil
         }
