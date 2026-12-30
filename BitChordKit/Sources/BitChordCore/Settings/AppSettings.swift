@@ -692,8 +692,8 @@ public final class AppSettings {
         }
     }
 
-    /// The language lyrics translate *into* (BCP-47). Blank means "whatever the app is set to", and
-    /// is stored blank rather than resolved once, so changing the app language carries lyrics with it.
+    /// Not used by this app, whose lyrics have no translate button. Kept so a backup made by
+    /// BitChord, and one made here, still carries the listener's choice.
     public var translationLanguage: String = "" {
         didSet { write(.translationLanguage, translationLanguage) }
     }

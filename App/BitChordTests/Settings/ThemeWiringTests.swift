@@ -70,8 +70,7 @@ final class ThemeWiringTests: XCTestCase {
             let clock = LyricFrameClock()
             clock.reset(positionMs: 15_900, isPlaying: false)
             let host = renderLyricsView(
-                LyricsPanelContent(lines: LyricsDemo.wordSynced, subLines: nil, looking: false, trackKey: "t", clock: clock, isPlaying: false,
-                                   translation: LyricsTranslationController(), onSeek: { _ in }),
+                LyricsPanelContent(lines: LyricsDemo.wordSynced, looking: false, trackKey: "t", clock: clock, isPlaying: false, onSeek: { _ in }),
                 settings: settings
             )
             try? await Task.sleep(for: .milliseconds(600))

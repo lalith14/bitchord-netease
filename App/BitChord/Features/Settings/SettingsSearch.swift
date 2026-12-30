@@ -58,7 +58,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case theme, pureBlack, appFont, reduceAnimation, liquidGlass, glassPerformance, progressiveBlur, reduceDynamicBlur, disableBlendEffects, showListenTogetherButton,
          fullScreenCoverArt, portraitCoverArt, fullScreenDetailCover, showTotalDuration, playerTheme,
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, lyricsCanvasBlur, disableArtistVideo,
-         artistSignatures, signatureAPIURL, syncedLyrics, hideLyricsPreview, lyricsBlur, lyricsCharacterSync, lyricsSources, translationLanguage
+         artistSignatures, signatureAPIURL, syncedLyrics, hideLyricsPreview, lyricsBlur, lyricsCharacterSync, lyricsSources
     // Content Preferences
     case pureYouTube, recommendationsCountry, recommendationsLanguage
     case customizeHome, homeSpeedDial, hideHomeChips, hideRecents, hideHomeVideos, hideTopPicks, hideHomeMoods, squareVideoThumbnails
@@ -294,7 +294,6 @@ enum SettingsCatalog {
                 row(.lyricsCharacterSync, SettingsWords.letterSyncTitle, SettingsWords.letterSyncSubtitle,
                     "lyrics", "word", "letter", "karaoke", "apple music"),
                 row(.lyricsSources, L10n.lyricsSources, "lyrics", "lrclib"),
-                row(.translationLanguage, L10n.translationLanguage, "lyrics", "translate"),
             ]
         }
 
@@ -314,7 +313,7 @@ enum SettingsCatalog {
         let playerRows = pick(appearance, [.playerTheme, .driftingBackdrop, .bassPulse, .backdropLowPower, .fullScreenCoverArt, .portraitCoverArt, .showTotalDuration, .showListenTogetherButton])
         let coverRows = pick(appearance, [.animatedCoverArt, .animatedCoverCellular, .spotifyCanvas, .lyricsCanvasBlur,
                                           .disableArtistVideo, .artistSignatures, .signatureAPIURL])
-        let lyricsRows = pick(appearance, [.syncedLyrics, .hideLyricsPreview, .lyricsBlur, .lyricsCharacterSync, .lyricsSources, .translationLanguage])
+        let lyricsRows = pick(appearance, [.syncedLyrics, .hideLyricsPreview, .lyricsBlur, .lyricsCharacterSync, .lyricsSources])
 
         return [
             // Sound quality
@@ -357,7 +356,7 @@ enum SettingsCatalog {
             ]),
             group("homeLayout", .home, "Layout", [
                 row(.customizeHome, L10n.customizeHome, L10n.customizeHomeSubtitle,
-                    "home", "feed", "sections", "reorder", "layout", "visibility"),
+                    "home", "feed", "sections", "reorder", "rearrange", "arrange", "hide", "layout", "visibility"),
                 row(.homeSpeedDial, L10n.speedDial, L10n.speedDialSubtitle, L10n.shelfListenAgain,
                     "speed dial", "listen again", "most played", "grid", "feed", "home"),
                 row(.hideHomeChips, L10n.hideHomeChips, SettingsWords.hideHomeChipsSubtitle, "chips", "categories", "filters", "mood", "genre", "feed", "home"),

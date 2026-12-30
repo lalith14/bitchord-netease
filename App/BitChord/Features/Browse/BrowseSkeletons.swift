@@ -22,7 +22,8 @@ struct ShimmerBlock<S: Shape>: View {
         if reduceMotion {
             shape.fill(Color(.secondarySystemFill))
         } else {
-            TimelineView(.animation) { context in
+            // 30 frames a second: it drew every block on the page up to 120 times a second.
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                 let phase = context.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: Self.period) / Self.period
                 shape

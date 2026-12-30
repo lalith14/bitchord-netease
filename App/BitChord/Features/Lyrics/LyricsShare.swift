@@ -102,7 +102,7 @@ final class LyricsShareController {
     /// panel outlives changes to it — another track or a re-fetched verse would otherwise leave a
     /// stale set pointing at lines that are no longer there (Android's
     /// `LaunchedEffect(song.videoId, lines)`).
-    func configure(song: Song?, trackKey: String, lines: [LyricLine], subLines: [LyricLine]?, artworkUrl: String?) {
+    func configure(song: Song?, trackKey: String, lines: [LyricLine], subLines: [LyricLine]? = nil, artworkUrl: String?) {
         let changed = trackKey != self.trackKey || lines != self.lines
         self.song = song
         self.trackKey = trackKey

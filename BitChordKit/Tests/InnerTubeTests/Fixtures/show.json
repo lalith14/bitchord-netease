@@ -1,0 +1,1116 @@
+{
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "secondaryContents": {
+    "sectionListRenderer": {
+     "contents": [
+      {
+       "musicShelfRenderer": {
+        "contents": [
+         {
+          "musicMultiRowListItemRenderer": {
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://i.ytimg.com/vi/HK_uncmI15I/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3knzCgltaDzmHmBBzaNaEEzOOJjwQ",
+                "width": 400,
+                "height": 225
+               },
+               {
+                "url": "https://i.ytimg.com/vi/HK_uncmI15I/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3moG4hzKP9NWUrkU8HWynAp-t6qVg",
+                "width": 800,
+                "height": 450
+               },
+               {
+                "url": "https://i.ytimg.com/vi/HK_uncmI15I/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3nBooMhhHoNb-pDtBIieloRlI4VKQ",
+                "width": 853,
+                "height": 479
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "background": {
+              "verticalGradient": {
+               "gradientLayerColors": [
+                "3422552064",
+                "3422552064"
+               ]
+              }
+             },
+             "content": {
+              "musicPlayButtonRenderer": {
+               "playNavigationEndpoint": {
+                "watchEndpoint": {
+                 "videoId": "HK_uncmI15I",
+                 "params": "8gEDmAEI",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+                  }
+                 }
+                }
+               },
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "iconColor": 4294967295,
+               "backgroundColor": 0,
+               "activeBackgroundColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "iconLoadingColor": 0,
+               "activeScaleFactor": 1,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "onTap": {
+            "watchEndpoint": {
+             "videoId": "HK_uncmI15I",
+             "params": "8gEDmAEI",
+             "playerParams": "0gcJCc0Bs75h_Tjp",
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+              }
+             }
+            }
+           },
+           "subtitle": {
+            "runs": [
+             {
+              "text": "661K views"
+             },
+             {
+              "text": "  "
+             },
+             {
+              "text": "Dec 22"
+             }
+            ]
+           },
+           "playbackProgress": {
+            "musicPlaybackProgressRenderer": {
+             "playbackProgressPercentage": 0,
+             "playbackProgressText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "50 min"
+               }
+              ]
+             },
+             "durationText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "50 min"
+               }
+              ]
+             },
+             "playedText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "Played",
+                "textColor": 4294921797
+               }
+              ]
+             }
+            }
+           },
+           "title": {
+            "runs": [
+             {
+              "text": "Cops Discover Grieving Uncles Horrifying Secret",
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "MPEDHK_uncmI15I",
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+                 }
+                }
+               }
+              }
+             }
+            ]
+           },
+           "description": {
+            "runs": [
+             {
+              "text": "They cant harm you, if they cant find you! Use code SOLVED at the link below and get 60% off an annual plan: https://incogni.com/solved\nJoin us on Patreon for uncensored footage: https://www.patreon.com/solvedfiles/membership\nSubscribe to our FREE newsletter: https://solved-files.beehiiv.com/subscribe \n\n-\nWatch police bodycam footage capturing the intense moments as paramedics arrive at a volatile domestic scene.\n\n-\nExplore the Solved Files Network \n\nSolved Files - interrogation  https://www.youtube.com/@SolvedFilesInterrogations\n\nSolved Files - Footage  https://www.youtube.com/@SolvedFilesFootage\n\nSolved Files - Courtroom  https://www.youtube.com/@solvedfilescourtroom \n\nFollow us:\n\nFacebook  follow/https://www.facebook.com/solvedfiles.yt \n\nTikTok  follow/https://www.tiktok.com/@solved.files  \n\nInstagram  follow/https://www.instagram.com/solvedfiles/\n\nSpotify  follow/https://open.spotify.com/show/033SI4u9fupsBuy1ETuMUU\n\n-\nContact Us \n\nEmail us  solvedfiles@night.co\n\nSubmit a case  https://www.solvedfiles.com/submit\n\nWork with Solved Files  https://www.solvedfiles.com/work-with-us\n\n-\nDisclaimer:\n\nThis video has been produced for educational, documentary, and public-interest purposes. Solved Files presents real criminal investigations using law enforcement footage, official records, and publicly available information to promote transparency, public awareness, and a greater understanding of the justice system.\n\nWe are committed to factual accuracy and responsible reporting. Any verified corrections, clarifications, or significant developments arising after publication will be documented on our official corrections page. #solvedfiles"
+             }
+            ]
+           },
+           "displayStyle": "MUSIC_MULTI_ROW_LIST_ITEM_DISPLAY_STYLE_DETAILED"
+          }
+         },
+         {
+          "musicMultiRowListItemRenderer": {
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://i.ytimg.com/vi/BHt7KniCkvo/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3lEBBvHcEAkxos87mdBuDXM22jRGA",
+                "width": 400,
+                "height": 225
+               },
+               {
+                "url": "https://i.ytimg.com/vi/BHt7KniCkvo/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3k32Witcl4bBngzrzHRINOcuikOYQ",
+                "width": 800,
+                "height": 450
+               },
+               {
+                "url": "https://i.ytimg.com/vi/BHt7KniCkvo/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3l_BaQZoQf0WrN-jfiQlmRD1rY8BQ",
+                "width": 853,
+                "height": 479
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "background": {
+              "verticalGradient": {
+               "gradientLayerColors": [
+                "3422552064",
+                "3422552064"
+               ]
+              }
+             },
+             "content": {
+              "musicPlayButtonRenderer": {
+               "playNavigationEndpoint": {
+                "watchEndpoint": {
+                 "videoId": "BHt7KniCkvo",
+                 "params": "8gEDmAEI",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+                  }
+                 }
+                }
+               },
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "iconColor": 4294967295,
+               "backgroundColor": 0,
+               "activeBackgroundColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "iconLoadingColor": 0,
+               "activeScaleFactor": 1,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "onTap": {
+            "watchEndpoint": {
+             "videoId": "BHt7KniCkvo",
+             "params": "8gEDmAEI",
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+              }
+             }
+            }
+           },
+           "subtitle": {
+            "runs": [
+             {
+              "text": "3.4M views"
+             },
+             {
+              "text": "  "
+             },
+             {
+              "text": "Dec 14"
+             }
+            ]
+           },
+           "playbackProgress": {
+            "musicPlaybackProgressRenderer": {
+             "playbackProgressPercentage": 0,
+             "playbackProgressText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "35 min"
+               }
+              ]
+             },
+             "durationText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "35 min"
+               }
+              ]
+             },
+             "playedText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "Played",
+                "textColor": 4294921797
+               }
+              ]
+             }
+            }
+           },
+           "title": {
+            "runs": [
+             {
+              "text": "82 Police Units Hunt Down the Arizona Cop Killer",
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "MPEDBHt7KniCkvo",
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+                 }
+                }
+               }
+              }
+             }
+            ]
+           },
+           "description": {
+            "runs": [
+             {
+              "text": "Ready to be seen this year?  Go to my sponsor https://zocdoc.com/solvedfiles to take back control of your healthcare journey. Its fast, easy, and free.\nJoin us on Patreon for uncensored footage: https://www.patreon.com/solvedfiles/membership\nSubscribe to our FREE newsletter: https://solved-files.beehiiv.com/subscribe \n\n-\nAuthorities believed the Clinton Hurley case was closed after his arrest, but this capture was only the beginning of a tragedy.\n\n-\nExplore the Solved Files Network \n\nSolved Files - interrogation  https://www.youtube.com/@SolvedFilesInterrogations\n\nSolved Files - Footage  https://www.youtube.com/@SolvedFilesFootage\n\nSolved Files - Courtroom  https://www.youtube.com/@solvedfilescourtroom \n\nFollow us:\n\nFacebook  follow/https://www.facebook.com/solvedfiles.yt \n\nTikTok  follow/https://www.tiktok.com/@solved.files  \n\nInstagram  follow/https://www.instagram.com/solvedfiles/\n\nSpotify  follow/https://open.spotify.com/show/033SI4u9fupsBuy1ETuMUU\n\n-\nContact Us \n\nEmail us  solvedfiles@night.co\n\nSubmit a case  https://www.solvedfiles.com/submit\n\nWork with Solved Files  https://www.solvedfiles.com/work-with-us\n\n-\nDisclaimer:\n\nThis video has been produced for educational, documentary, and public-interest purposes. Solved Files presents real criminal investigations using law enforcement footage, official records, and publicly available information to promote transparency, public awareness, and a greater understanding of the justice system.\n\nWe are committed to factual accuracy and responsible reporting. Any verified corrections, clarifications, or significant developments arising after publication will be documented on our official corrections page. #solvedfiles"
+             }
+            ]
+           },
+           "displayStyle": "MUSIC_MULTI_ROW_LIST_ITEM_DISPLAY_STYLE_DETAILED"
+          }
+         },
+         {
+          "musicMultiRowListItemRenderer": {
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://i.ytimg.com/vi/eXfbEf5Nf64/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3k_Yex5HEEyBbU6DQgZZ_TFRX8Oig",
+                "width": 400,
+                "height": 225
+               },
+               {
+                "url": "https://i.ytimg.com/vi/eXfbEf5Nf64/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3mTzho8P9PTU7xWKaexCJnxUThGkA",
+                "width": 800,
+                "height": 450
+               },
+               {
+                "url": "https://i.ytimg.com/vi/eXfbEf5Nf64/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3l6QAdkOkON2s8TlNK1RTiP-2TkXA",
+                "width": 853,
+                "height": 479
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "background": {
+              "verticalGradient": {
+               "gradientLayerColors": [
+                "3422552064",
+                "3422552064"
+               ]
+              }
+             },
+             "content": {
+              "musicPlayButtonRenderer": {
+               "playNavigationEndpoint": {
+                "watchEndpoint": {
+                 "videoId": "eXfbEf5Nf64",
+                 "params": "8gEDmAEI",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+                  }
+                 }
+                }
+               },
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "iconColor": 4294967295,
+               "backgroundColor": 0,
+               "activeBackgroundColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "iconLoadingColor": 0,
+               "activeScaleFactor": 1,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "onTap": {
+            "watchEndpoint": {
+             "videoId": "eXfbEf5Nf64",
+             "params": "8gEDmAEI",
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+              }
+             }
+            }
+           },
+           "subtitle": {
+            "runs": [
+             {
+              "text": "212K views"
+             },
+             {
+              "text": "  "
+             },
+             {
+              "text": "Nov 23"
+             }
+            ]
+           },
+           "playbackProgress": {
+            "musicPlaybackProgressRenderer": {
+             "playbackProgressPercentage": 0,
+             "playbackProgressText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "1 hr 1 min"
+               }
+              ]
+             },
+             "durationText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "1 hr 1 min"
+               }
+              ]
+             },
+             "playedText": {
+              "runs": [
+               {
+                "text": "  "
+               },
+               {
+                "text": "Played",
+                "textColor": 4294921797
+               }
+              ]
+             }
+            }
+           },
+           "title": {
+            "runs": [
+             {
+              "text": "Killer Caught On Camera Moments After Butchering His Targets",
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "MPEDeXfbEf5Nf64",
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+                 }
+                }
+               }
+              }
+             }
+            ]
+           },
+           "description": {
+            "runs": [
+             {
+              "text": "If youre ever injured in an accident, see if you have a case with Morgan & Morgan. You can start your claim in just a click without having to leave your couch: https://www.forthepeople.com/truecrime\nJoin us on Patreon for uncensored footage: https://www.patreon.com/solvedfiles/membership\nSubscribe to our FREE newsletter: https://solved-files.beehiiv.com/subscribe \n\n-\nWatch the surveillance footage of Gene Messine leaving a crime scene as police scramble to investigate the violent incident.\n\n-\nExplore the Solved Files Network \n\nSolved Files - interrogation  https://www.youtube.com/@SolvedFilesInterrogations\n\nSolved Files - Footage  https://www.youtube.com/@SolvedFilesFootage\n\nSolved Files - Courtroom  https://www.youtube.com/@solvedfilescourtroom \n\nFollow us:\n\nFacebook  follow/https://www.facebook.com/solvedfiles.yt \n\nTikTok  follow/https://www.tiktok.com/@solved.files  \n\nInstagram  follow/https://www.instagram.com/solvedfiles/\n\nSpotify  follow/https://open.spotify.com/show/033SI4u9fupsBuy1ETuMUU\n\n-\nContact Us \n\nEmail us  solvedfiles@night.co\n\nSubmit a case  https://www.solvedfiles.com/submit\n\nWork with Solved Files  https://www.solvedfiles.com/work-with-us\n\n-\nDisclaimer:\n\nThis video has been produced for educational, documentary, and public-interest purposes. Solved Files presents real criminal investigations using law enforcement footage, official records, and publicly available information to promote transparency, public awareness, and a greater understanding of the justice system.\n\nWe are committed to factual accuracy and responsible reporting. Any verified corrections, clarifications, or significant developments arising after publication will be documented on our official corrections page. #solvedfiles"
+             }
+            ]
+           },
+           "displayStyle": "MUSIC_MULTI_ROW_LIST_ITEM_DISPLAY_STYLE_DETAILED"
+          }
+         }
+        ],
+        "continuations": [
+         {
+          "nextContinuationData": {
+           "continuation": "4qmFsgJmEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBo8ZWg1UVZEcERRbEZwUlVSak1FOUZWa1pQUkVFMVRrVlNSazVVYUVkUFJHT1NBUU1JMlFqYUNBUUlBaEFC",
+           "autoloadEnabled": true,
+           "autoloadImmediately": true
+          }
+         }
+        ],
+        "shelfDivider": {
+         "musicShelfDividerRenderer": {
+          "hidden": true
+         }
+        }
+       }
+      }
+     ],
+     "header": {
+      "chipCloudRenderer": {
+       "chips": [
+        {
+         "chipCloudChipRenderer": {
+          "style": {
+           "styleType": "STYLE_ICON_SECOND"
+          },
+          "text": {
+           "runs": [
+            {
+             "text": "Latest"
+            }
+           ]
+          },
+          "navigationEndpoint": {
+           "openPopupAction": {
+            "popup": {
+             "menuPopupRenderer": {
+              "items": [
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "simpleText": "Latest"
+                 },
+                 "icon": {
+                  "iconType": "CHECK"
+                 },
+                 "navigationEndpoint": {
+                  "browseSectionListReloadEndpoint": {
+                   "continuation": {
+                    "reloadContinuationData": {
+                     "continuation": "4qmFsgJGEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoca2dFRENOa0lvQVlCMmdnRUNBSVFBUSUzRCUzRA%3D%3D",
+                     "showSpinnerOverlay": true
+                    }
+                   },
+                   "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+                  }
+                 }
+                }
+               },
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "simpleText": "Oldest"
+                 },
+                 "navigationEndpoint": {
+                  "browseSectionListReloadEndpoint": {
+                   "continuation": {
+                    "reloadContinuationData": {
+                     "continuation": "4qmFsgJGEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoca2dFRENOa0lvQVlCMmdnRUNBRVFBUSUzRCUzRA%3D%3D",
+                     "showSpinnerOverlay": true
+                    }
+                   },
+                   "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+                  }
+                 }
+                }
+               },
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "simpleText": "Popular"
+                 },
+                 "navigationEndpoint": {
+                  "browseSectionListReloadEndpoint": {
+                   "continuation": {
+                    "reloadContinuationData": {
+                     "continuation": "4qmFsgJGEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoca2dFRENOa0lvQVlCMmdnRUNBSVFBZyUzRCUzRA%3D%3D",
+                     "showSpinnerOverlay": true
+                    }
+                   },
+                   "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+                  }
+                 }
+                }
+               },
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "simpleText": "Creator provided"
+                 },
+                 "navigationEndpoint": {
+                  "browseSectionListReloadEndpoint": {
+                   "continuation": {
+                    "reloadContinuationData": {
+                     "continuation": "4qmFsgI2EiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoMa2dFRENOa0lvQVlC",
+                     "showSpinnerOverlay": true
+                    }
+                   },
+                   "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+                  }
+                 }
+                }
+               }
+              ]
+             }
+            },
+            "popupType": "DIALOG",
+            "reusePopup": true
+           }
+          },
+          "icon": {
+           "iconType": "EXPAND"
+          },
+          "uniqueId": "YTM SDP Sort Chip",
+          "notSelectable": true
+         }
+        },
+        {
+         "chipCloudChipRenderer": {
+          "text": {
+           "simpleText": "In progress"
+          },
+          "navigationEndpoint": {
+           "browseSectionListReloadEndpoint": {
+            "continuation": {
+             "reloadContinuationData": {
+              "continuation": "4qmFsgJKEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoga2dFRENOa0lvQVlCMmdnRUNBSVFBWWdKQXclM0QlM0Q%3D",
+              "showSpinnerOverlay": true
+             }
+            },
+            "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+           }
+          },
+          "isSelected": false,
+          "onDeselectedCommand": {
+           "browseSectionListReloadEndpoint": {
+            "continuation": {
+             "reloadContinuationData": {
+              "continuation": "4qmFsgJGEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoca2dFRENOa0lvQVlCMmdnRUNBSVFBUSUzRCUzRA%3D%3D",
+              "showSpinnerOverlay": true
+             }
+            },
+            "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+           }
+          },
+          "uniqueId": "YTM SDP In progress Chip"
+         }
+        },
+        {
+         "chipCloudChipRenderer": {
+          "text": {
+           "simpleText": "Unplayed"
+          },
+          "navigationEndpoint": {
+           "browseSectionListReloadEndpoint": {
+            "continuation": {
+             "reloadContinuationData": {
+              "continuation": "4qmFsgJKEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoga2dFRENOa0lvQVlCMmdnRUNBSVFBWWdKQVElM0QlM0Q%3D",
+              "showSpinnerOverlay": true
+             }
+            },
+            "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+           }
+          },
+          "isSelected": false,
+          "onDeselectedCommand": {
+           "browseSectionListReloadEndpoint": {
+            "continuation": {
+             "reloadContinuationData": {
+              "continuation": "4qmFsgJGEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoca2dFRENOa0lvQVlCMmdnRUNBSVFBUSUzRCUzRA%3D%3D",
+              "showSpinnerOverlay": true
+             }
+            },
+            "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+           }
+          },
+          "uniqueId": "YTM SDP Unplayed Chip"
+         }
+        },
+        {
+         "chipCloudChipRenderer": {
+          "text": {
+           "simpleText": "Played"
+          },
+          "navigationEndpoint": {
+           "browseSectionListReloadEndpoint": {
+            "continuation": {
+             "reloadContinuationData": {
+              "continuation": "4qmFsgJKEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoga2dFRENOa0lvQVlCMmdnRUNBSVFBWWdKQWclM0QlM0Q%3D",
+              "showSpinnerOverlay": true
+             }
+            },
+            "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+           }
+          },
+          "isSelected": false,
+          "onDeselectedCommand": {
+           "browseSectionListReloadEndpoint": {
+            "continuation": {
+             "reloadContinuationData": {
+              "continuation": "4qmFsgJGEiZNUFNQUEw4ei1EWGotMktzblVKY3J0N1dWeU8tNzlXUWxVWWJCNBoca2dFRENOa0lvQVlCMmdnRUNBSVFBUSUzRCUzRA%3D%3D",
+              "showSpinnerOverlay": true
+             }
+            },
+            "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+           }
+          },
+          "uniqueId": "YTM SDP Played Chip"
+         }
+        }
+       ],
+       "horizontalScrollable": true,
+       "selectionBehavior": "CHIP_CLOUD_SELECTION_BEHAVIOR_SINGLE_SELECT"
+      }
+     },
+     "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+    }
+   },
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "musicResponsiveHeaderRenderer": {
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEICDwQPCAASFqi85f_AwYI_PHszwY&rs=AMzJL3nT1z_uonFq6kNxjq9vQgNMXmitbw",
+                "width": 60,
+                "height": 60
+               },
+               {
+                "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEICHgQeCAASFqi85f_AwYI_PHszwY&rs=AMzJL3kKPJEv9hJST_f89Ps-3iDe--crxQ",
+                "width": 120,
+                "height": 120
+               },
+               {
+                "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEKCOIBEOIBIABIWqLzl_8DBgj88ezPBg&rs=AMzJL3lkTGvMYH5osGGhdUPxqaoVse09ww",
+                "width": 226,
+                "height": 226
+               },
+               {
+                "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEKCKAEEKAEIABIWqLzl_8DBgj88ezPBg&rs=AMzJL3km-GPNGS0-s4HeX2q75Vq67FyuVA",
+                "width": 544,
+                "height": 544
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_UNSPECIFIED"
+            }
+           },
+           "buttons": [
+            {
+             "buttonRenderer": {
+              "style": "STYLE_DARK_ON_WHITE",
+              "icon": {
+               "iconType": "SHARE"
+              },
+              "command": {
+               "shareEntityEndpoint": {
+                "serializedShareEntity": "EiJQTDh6LURYai0yS3NuVUpjcnQ3V1Z5Ty03OVdRbFVZYkI0",
+                "sharePanelType": "SHARE_PANEL_TYPE_UNIFIED_SHARE_PANEL"
+               }
+              }
+             }
+            },
+            {
+             "toggleButtonRenderer": {
+              "isToggled": false,
+              "isDisabled": false,
+              "defaultIcon": {
+               "iconType": "BOOKMARK_BORDER"
+              },
+              "defaultText": {
+               "runs": [
+                {
+                 "text": "Save to library"
+                }
+               ]
+              },
+              "toggledIcon": {
+               "iconType": "BOOKMARK"
+              },
+              "toggledText": {
+               "runs": [
+                {
+                 "text": "Saved to library"
+                }
+               ]
+              },
+              "defaultNavigationEndpoint": {
+               "modalEndpoint": {
+                "modal": {
+                 "modalWithTitleAndButtonRenderer": {
+                  "title": {
+                   "runs": [
+                    {
+                     "text": "Save this for later"
+                    }
+                   ]
+                  },
+                  "content": {
+                   "runs": [
+                    {
+                     "text": "Save favorites to your library after signing in"
+                    }
+                   ]
+                  },
+                  "button": {
+                   "buttonRenderer": {
+                    "style": "STYLE_BLUE_TEXT",
+                    "isDisabled": false,
+                    "text": {
+                     "runs": [
+                      {
+                       "text": "Sign in"
+                      }
+                     ]
+                    },
+                    "navigationEndpoint": {
+                     "signInEndpoint": {
+                      "hack": true
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            {
+             "menuRenderer": {
+              "items": [
+               {
+                "menuServiceItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Find in show"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "SEARCH"
+                 },
+                 "serviceEndpoint": {
+                  "playlistFilterSearchEndpoint": {
+                   "playlistId": "PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+                  }
+                 }
+                }
+               },
+               {
+                "toggleMenuServiceItemRenderer": {
+                 "defaultText": {
+                  "runs": [
+                   {
+                    "text": "Save to library"
+                   }
+                  ]
+                 },
+                 "defaultIcon": {
+                  "iconType": "BOOKMARK_BORDER"
+                 },
+                 "defaultServiceEndpoint": {
+                  "modalEndpoint": {
+                   "modal": {
+                    "modalWithTitleAndButtonRenderer": {
+                     "title": {
+                      "runs": [
+                       {
+                        "text": "Save this for later"
+                       }
+                      ]
+                     },
+                     "content": {
+                      "runs": [
+                       {
+                        "text": "Save favorites to your library after signing in"
+                       }
+                      ]
+                     },
+                     "button": {
+                      "buttonRenderer": {
+                       "style": "STYLE_BLUE_TEXT",
+                       "isDisabled": false,
+                       "text": {
+                        "runs": [
+                         {
+                          "text": "Sign in"
+                         }
+                        ]
+                       },
+                       "navigationEndpoint": {
+                        "signInEndpoint": {
+                         "hack": true
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 },
+                 "toggledText": {
+                  "runs": [
+                   {
+                    "text": "Remove from library"
+                   }
+                  ]
+                 },
+                 "toggledIcon": {
+                  "iconType": "BOOKMARK"
+                 },
+                 "toggledServiceEndpoint": {
+                  "likeEndpoint": {
+                   "status": "INDIFFERENT",
+                   "target": {
+                    "playlistId": "PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4"
+                   }
+                  }
+                 },
+                 "isToggled": false
+                }
+               },
+               {
+                "menuNavigationItemRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Share"
+                   }
+                  ]
+                 },
+                 "icon": {
+                  "iconType": "SHARE"
+                 },
+                 "navigationEndpoint": {
+                  "shareEntityEndpoint": {
+                   "serializedShareEntity": "EiJQTDh6LURYai0yS3NuVUpjcnQ3V1Z5Ty03OVdRbFVZYkI0",
+                   "sharePanelType": "SHARE_PANEL_TYPE_UNIFIED_SHARE_PANEL"
+                  }
+                 }
+                }
+               }
+              ]
+             }
+            }
+           ],
+           "title": {
+            "runs": [
+             {
+              "text": "Solved Files Podcast"
+             }
+            ]
+           },
+           "subtitle": {},
+           "straplineTextOne": {
+            "runs": [
+             {
+              "text": "Solved Files - True Crime ",
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "UCYdbEnexYsUw-bv0kkJC2EA",
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                 }
+                }
+               }
+              }
+             }
+            ]
+           },
+           "straplineThumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "url": "https://yt3.ggpht.com/EfAbcT_KVqHFcemjPUNxcVx3c9625DWIEmweLXvXgvjC906gsH1iStLXzQNGx4GK5N6ki7OnEA=s48-c-k-c0x00000000-no-cc-rj-rp",
+                "width": 48,
+                "height": 48
+               },
+               {
+                "url": "https://yt3.ggpht.com/EfAbcT_KVqHFcemjPUNxcVx3c9625DWIEmweLXvXgvjC906gsH1iStLXzQNGx4GK5N6ki7OnEA=s96-c-k-c0x00000000-no-cc-rj-rp",
+                "width": 96,
+                "height": 96
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_UNSPECIFIED"
+            }
+           },
+           "description": {
+            "musicDescriptionShelfRenderer": {
+             "header": {
+              "runs": [
+               {
+                "text": "Solved Files Podcast"
+               }
+              ]
+             },
+             "description": {
+              "runs": [
+               {
+                "text": "Solved Files is your go-to source for all things related to true crime. It goes through the darkest corners of humanity as we explore murder mysteries, solved cases, cold cases, and unsolved cases. Our documentaries feature in-depth investigations, forensic analyses, and heart-wrenching stories of loss and resilience.\n\nFrom ruthless murderers to mysterious disappearances, our channel uncovers the truth behind some of the most baffling and tragic cases in history.\n\nDon't forget to:\n Subscribe to stay updated on all our latest videos.\n Like our videos if you find them helpful or entertaining.\n Comment to share your thoughts or ask questions.\n Share our videos with friends and family."
+               }
+              ]
+             },
+             "moreButton": {
+              "toggleButtonRenderer": {
+               "isToggled": false,
+               "isDisabled": false,
+               "defaultIcon": {
+                "iconType": "EXPAND"
+               },
+               "defaultText": {
+                "runs": [
+                 {
+                  "text": "More"
+                 }
+                ]
+               },
+               "toggledIcon": {
+                "iconType": "COLLAPSE"
+               },
+               "toggledText": {
+                "runs": [
+                 {
+                  "text": "Less"
+                 }
+                ]
+               }
+              }
+             },
+             "shelfStyle": "MUSIC_SHELF_STYLE_OPEN_DIALOG_ON_CLICK"
+            }
+           }
+          }
+         }
+        ],
+        "targetId": "browse-feedMPSPPL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4_header"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "microformat": {
+  "microformatDataRenderer": {
+   "urlCanonical": "https://music.youtube.com/playlist?list=PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4",
+   "title": "Solved Files Podcast",
+   "description": "Podcast  Solved Files - True Crime ",
+   "thumbnail": {
+    "thumbnails": [
+     {
+      "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEKCKAEEKAEIABIWqLzl_8DBgj88ezPBg&rs=AMzJL3km-GPNGS0-s4HeX2q75Vq67FyuVA",
+      "width": 544,
+      "height": 544
+     }
+    ]
+   },
+   "siteName": "YouTube Music",
+   "appName": "YouTube Music",
+   "androidPackage": "com.google.android.apps.youtube.music",
+   "iosAppStoreId": "1017492454",
+   "ogType": "video.other",
+   "urlApplinksWeb": "https://music.youtube.com/playlist?list=PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4&feature=applinks",
+   "urlApplinksIos": "vnd.youtube.music://music.youtube.com/playlist?list=PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4&feature=applinks",
+   "urlApplinksAndroid": "vnd.youtube.music://music.youtube.com/playlist?list=PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4&feature=applinks",
+   "urlTwitterIos": "vnd.youtube.music://music.youtube.com/playlist?list=PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4&feature=twitter-deep-link",
+   "urlTwitterAndroid": "vnd.youtube.music://music.youtube.com/playlist?list=PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4&feature=twitter-deep-link",
+   "twitterCardType": "summary",
+   "twitterSiteHandle": "@youtubemusic"
+  }
+ },
+ "background": {
+  "musicThumbnailRenderer": {
+   "thumbnail": {
+    "thumbnails": [
+     {
+      "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEICDwQPCAASFqi85f_AwYI_PHszwY&rs=AMzJL3nT1z_uonFq6kNxjq9vQgNMXmitbw",
+      "width": 60,
+      "height": 60
+     },
+     {
+      "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEICHgQeCAASFqi85f_AwYI_PHszwY&rs=AMzJL3kKPJEv9hJST_f89Ps-3iDe--crxQ",
+      "width": 120,
+      "height": 120
+     },
+     {
+      "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEKCOIBEOIBIABIWqLzl_8DBgj88ezPBg&rs=AMzJL3lkTGvMYH5osGGhdUPxqaoVse09ww",
+      "width": 226,
+      "height": 226
+     },
+     {
+      "url": "https://i.ytimg.com/pl_c/PL8z-DXj-2KsnUJcrt7WVyO-79WQlUYbB4/studio_square_thumbnail.jpg?sqp=CO3_09kG-oaymwEKCKAEEKAEIABIWqLzl_8DBgj88ezPBg&rs=AMzJL3km-GPNGS0-s4HeX2q75Vq67FyuVA",
+      "width": 544,
+      "height": 544
+     }
+    ]
+   },
+   "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+   "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_UNSPECIFIED"
+  }
+ }
+}

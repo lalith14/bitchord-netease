@@ -730,8 +730,6 @@ struct SheetDestination: View {
                 .presentationDetents([.medium, .large])
         case .lyricsOffset:
             LyricsOffsetSheet(tintWash: settings.disableBlendEffects ? nil : artworkWash)
-        case .translationLanguage:
-            TranslationLanguageSheet()
         case .profileSwitcher:
             ProfileSwitcher()
         case .googleSignIn:

@@ -11,14 +11,13 @@ final class LyricsLayoutTests: XCTestCase {
         let settings = makeTestSettings()
         let clock = LyricFrameClock()
         clock.reset(positionMs: 15_900, isPlaying: false)
-        let translation = LyricsTranslationController()
         let gutter = LyricsPanelMetrics.gutter
         let room = LyricsPanelMetrics.glowRoom
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3] {
             for direction in [LayoutDirection.leftToRight, .rightToLeft] {
                 let host = renderLyricsView(
-                    LyricsPanelContent(lines: LyricsDemo.wordSynced, subLines: nil, looking: false, trackKey: "t", clock: clock,
-                                       isPlaying: false, translation: translation, onSeek: { _ in })
+                    LyricsPanelContent(lines: LyricsDemo.wordSynced, looking: false, trackKey: "t", clock: clock,
+                                       isPlaying: false, onSeek: { _ in })
                         .padding(.horizontal, gutter)
                         .dynamicTypeSize(size)
                         .environment(\.layoutDirection, direction),

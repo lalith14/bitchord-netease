@@ -64,7 +64,8 @@ public enum TrackMatcher {
             durationSec: secondsOf(song.durationText),
             album: song.albumName,
             isExplicit: song.isExplicit,
-            isVideo: song.isVideo,
+            // An episode is only YouTube's: a song that shares its title isn't it.
+            isVideo: song.isVideo || song.isPodcast,
             youTubeId: song.videoId
         )
     }
@@ -147,7 +148,7 @@ public enum TrackMatcher {
         guard !wanted.core.isEmpty else { return nil }
         let scored: [(Song, Int)] = candidates.compactMap { candidate in
             let got = parseTitle(candidate.title, artist: candidate.artist)
-            guard sameTitle(wanted, got), wanted.versions == got.versions,
+            guard sameTitle(wanted, got), wanted.versions == got.versions, !isSomeoneElsesRemix(got, target),
                   compatibleEdition(candidate, target),
                   let artist = artistScore(target.artist, candidate.artist) else { return nil }
             var duration = 0
@@ -185,6 +186,11 @@ public enum TrackMatcher {
         }
         // Both directions: the album cut must not land on the live take, nor the reverse.
         guard wanted.versions == got.versions else { return nil }
+        guard !isSomeoneElsesRemix(got, target) else {
+            SourcesLog.d("Passed over '\(candidate.title)' by \(candidate.artist) for '\(target.title)' by \(target.artist): "
+                + "somebody else's remix")
+            return nil
+        }
         guard compatibleEdition(candidate, target) else {
             SourcesLog.d("Passed over '\(candidate.title)' by \(candidate.artist) for '\(target.title)' by \(target.artist): "
                 + "another language or other singers")
@@ -329,6 +335,8 @@ public enum TrackMatcher {
         var versions: [String]
         /// Words dropped with the packaging. A tie-break hint, never a veto.
         var context: Set<String>
+        /// Whose remix it says it is: "dj gonzalez" of `(DJ Gonzalez Remix)`. Empty for a plain `(Remix)`.
+        var remixers: Set<String> = []
         /// The two halves of a title printed in two scripts (`Kannaana Kanne - கண்ணான கண்ணே`), each
         /// as its own words; empty for every other title. Either half alone is the title as far as
         /// identity goes, because catalogues file such releases under one script or the other.
@@ -343,6 +351,14 @@ public enum TrackMatcher {
         guard !wanted.core.isEmpty, !got.core.isEmpty else { return false }
         let theirs = got.cores
         return wanted.cores.contains { !$0.isEmpty && theirs.contains($0) }
+    }
+
+    /// "Despacito (DJ Gonzalez Remix)" for "Despacito (Remix) (feat. Justin Bieber)": a remix that
+    /// names a maker the song asked for doesn't, in its title or its credit, is another recording.
+    private static func isSomeoneElsesRemix(_ got: TitleParts, _ target: Target) -> Bool {
+        guard !got.remixers.isEmpty else { return false }
+        return !got.remixers.isSubset(of: Set(wordsOf("\(target.title) \(target.artist)".lowercased()
+            .replacingOccurrences(of: "&", with: " and "))))
     }
 
     /// The title words of `text`: letters, marks and digits only, joining words dropped.
@@ -374,6 +390,7 @@ public enum TrackMatcher {
     static func parseTitle(_ raw: String, artist: String = "") -> TitleParts {
         var versions = Set<String>()
         var context = Set<String>()
+        var remixers = Set<String>()
         var text = raw.lowercased().replacingOccurrences(of: "&", with: " and ")
 
         // Bracketed asides, innermost first: `(From "Satyamev Jayate")`, `[Official Audio]`.
@@ -385,7 +402,7 @@ public enum TrackMatcher {
             for match in matches {
                 guard let whole = Range(match.range, in: text), let inner = Range(match.range(at: 1), in: text) else { continue }
                 rebuilt += text[cursor..<whole.lowerBound]
-                classify(String(text[inner]), &versions, &context)
+                classify(String(text[inner]), &versions, &context, &remixers)
                 rebuilt += " "
                 cursor = whole.upperBound
             }
@@ -394,7 +411,7 @@ public enum TrackMatcher {
         }
         // An unbalanced bracket — a title truncated mid-aside — takes the rest of the line with it.
         if let open = text.firstIndex(where: { $0 == "(" || $0 == "[" }) {
-            classify(String(text[open...]), &versions, &context)
+            classify(String(text[open...]), &versions, &context, &remixers)
             text = String(text[..<open])
         }
 
@@ -415,10 +432,10 @@ public enum TrackMatcher {
             let head = String(text[..<range.lowerBound])
             let tail = String(text[range.upperBound...])
             if isArtistName(head, artist) {
-                classify(head, &versions, &context)
+                classify(head, &versions, &context, &remixers)
                 text = tail
             } else {
-                classify(tail, &versions, &context)
+                classify(tail, &versions, &context, &remixers)
                 text = head
             }
         }
@@ -437,7 +454,7 @@ public enum TrackMatcher {
             words.removeLast()
         }
         return TitleParts(
-            words: words, core: words.joined(), versions: versions.sorted(), context: context,
+            words: words, core: words.joined(), versions: versions.sorted(), context: context, remixers: remixers,
             scriptHalves: scriptHalves
         )
     }
@@ -445,7 +462,8 @@ public enum TrackMatcher {
     /// Files one dropped segment under versions or context. A segment naming a take is identity;
     /// everything else is packaging. `Album Version`, `Radio Edit` and friends read like takes and
     /// describe the ordinary release.
-    private static func classify(_ segment: String, _ versions: inout Set<String>, _ context: inout Set<String>) {
+    private static func classify(_ segment: String, _ versions: inout Set<String>, _ context: inout Set<String>,
+                                 _ remixers: inout Set<String>) {
         let words = wordSplit.split(segment).map { nonAlnum.replacing(in: $0, with: "") }.filter { !$0.isEmpty }
         guard !words.isEmpty else { return }
         if neutralSegments.contains(words.joined()) { return }
@@ -453,6 +471,13 @@ public enum TrackMatcher {
         let marks = words.filter { versionWords.contains($0) }
         if !marks.isEmpty {
             versions.formUnion(marks)
+            if marks.contains(where: remixWords.contains) {
+                // A guest on the remix isn't who made it: "(Remix feat. Snow)" is still the remix.
+                let maker = wordsOf(featuring.replacing(in: segment, with: " "))
+                remixers.formUnion(maker.filter {
+                    $0.count > 1 && !versionWords.contains($0) && !noiseWords.contains($0) && $0.contains(where: \.isLetter)
+                })
+            }
             return
         }
         context.formUnion(words.filter { $0.count > 2 && !noiseWords.contains($0) })
@@ -620,6 +645,11 @@ public enum TrackMatcher {
         // "God Mode - Hyper Pop" was offered for 'God Mode (From "Karuppu")', 4:01 against 4:00.
         "hyper", "hyperpop", "phonk",
         "part", "pt", "chapter",
+    ]
+
+    /// The version words somebody puts their name to.
+    private static let remixWords: Set<String> = [
+        "remix", "remixes", "rmx", "refix", "flip", "bootleg", "mashup", "rework", "edit", "mix", "dub", "vip",
     ]
 
     /// Asides that read like a version and describe the ordinary release.

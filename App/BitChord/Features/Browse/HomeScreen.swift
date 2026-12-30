@@ -31,6 +31,7 @@ struct HomeScreen: View {
     @State private var isScrolling = false
     /// The shelves on screen (by `feedKey`), so paging only runs while the tail is in view.
     @State private var onScreen: Set<String> = []
+    @State private var mixes = HomeMixSongs()
     @State private var contentWidth: CGFloat = UIScreen.main.bounds.width
 
     /// Pure YouTube (Settings): YouTube Music's own Home only, none of BitChord's picks.
@@ -61,7 +62,7 @@ struct HomeScreen: View {
             feed.awaitingInitialHome && sections.speedDialKey == nil
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                homeHeader.id("home.top")
+                Color.clear.frame(height: 4).id("home.top")
                 if !model.accounts.isSignedIn {
                     SignInBanner { model.router.present(.googleSignIn) }
                         .padding(.bottom, 8)
@@ -124,11 +125,13 @@ struct HomeScreen: View {
             homeMoods = nextMoods
             let listener = model.accounts.listenerKey
             homeFeed.pureYouTube = pure
+            mixes.forget()
             await homeFeed.refresh(model.repository, listener: listener, signedIn: model.accounts.isSignedIn)
             if listener == model.accounts.listenerKey { refreshTopPicks(force: true) }
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(HomeTopLine { homeHeader })
         .task {
             #if DEBUG
             if BrowseDebugLaunch.take("explore") != nil || BrowseDebugLaunch.target == "moodGenre" {
@@ -202,7 +205,7 @@ struct HomeScreen: View {
 
     private var homeHeader: some View {
         HStack(alignment: .center, spacing: 14) {
-            WaveMark(height: 31, tint: .primary)
+            WaveMark(height: 26, tint: .primary)
             if let badge = replayBadge {
                 ReplayYearButton(badge: badge, height: 22) {
                     guard let replayYear else { return }
@@ -210,11 +213,8 @@ struct HomeScreen: View {
                     presentedReplayYear = PresentedReplayYear(model: replayYear)
                 }
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, BrowseMetrics.gutter)
-        .padding(.top, 2)
-        .padding(.bottom, 14)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.header")
     }
 
@@ -366,7 +366,15 @@ struct HomeScreen: View {
             case .grid:
                 YouTubeGridShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
             default:
-                YouTubeCardShelf(shelf: shelf, onOpen: open, onMenu: openMenu)
+                if HomeBigSections.isMixes(shelf) {
+                    YouTubeMixShelf(shelf: shelf, width: width, mixes: mixes, onOpen: open, onMenu: openMenu)
+                } else if HomeBigSections.isDailyDiscover(shelf) {
+                    YouTubeBigCardShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
+                } else {
+                    YouTubeCardShelf(shelf: shelf,
+                                     cardSize: HomeBigSections.isAlbumsForYou(shelf) ? BrowseMetrics.bigShelfCardWidth : BrowseMetrics.shelfCardWidth,
+                                     onOpen: open, onMenu: openMenu)
+                }
             }
         } else if categoryFeed == nil && HomeLayout.shelfKey(shelf.title) == HomeLayout.recents {
             RecentShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)

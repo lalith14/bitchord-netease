@@ -89,10 +89,13 @@ actor AudioCacheReadAhead {
         job = Task {
             await withTaskGroup(of: Void.self) { group in
                 if let source = next.source {
+                    let beforeTheRest = next.beforeTheRest
                     group.addTask {
                         await TrackLog.about(next.key.trackID) {
                             guard (try? await Task.sleep(for: delay)) != nil else { return }
                             await self.fetch(next.key, range: 0..<Self.preloadBytes, source: source)
+                            await beforeTheRest?()
+                            guard !Task.isCancelled else { return }
                             await self.fetchWhole(next.key, source: source)
                         }
                     }

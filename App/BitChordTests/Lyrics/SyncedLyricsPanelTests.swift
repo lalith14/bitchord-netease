@@ -148,10 +148,9 @@ final class SyncedLyricsPanelTests: XCTestCase {
         let settings = makeTestSettings()
         let clock = LyricFrameClock()
         clock.reset(positionMs: 15_900, isPlaying: false)
-        let translation = LyricsTranslationController()
         for (lines, looking) in [(LyricsDemo.wordSynced, false), (LyricsDemo.plain, false), ([], true), ([], false)] {
             let host = renderLyricsView(
-                LyricsPanelContent(lines: lines, subLines: nil, looking: looking, trackKey: "t", clock: clock, isPlaying: false, translation: translation, onSeek: { _ in }),
+                LyricsPanelContent(lines: lines, looking: looking, trackKey: "t", clock: clock, isPlaying: false, onSeek: { _ in }),
                 settings: settings
             )
             XCTAssertNotNil(host.view)

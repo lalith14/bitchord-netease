@@ -38,9 +38,13 @@ struct ArtworkFootOverlay: View {
                     PlayerStatsLineBelow(song: song, line: statsLine) { model.sheet = .pipeline }
                         .frame(width: rect.width + 40, height: PlayerStatsLineBelow.height)
                         .position(x: rect.midX, y: rect.maxY + 2 + PlayerStatsLineBelow.height / 2)
+                        .dockStats()
                 }
             }
-            .transition(.opacity)
+            // It doesn't travel with the cover to the lyrics or the queue: out before the cover
+            // has moved, back once it has landed.
+            .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.32)),
+                                    removal: .opacity.animation(.linear(duration: 0.05))))
         }
     }
 

@@ -310,8 +310,8 @@ public enum InnerTubeParser {
             if let card = parseTwoRowItem(item.o("musicTwoRowItemRenderer"), includeVideos: includeVideos) { return card }
             if let song = parseResponsiveListItem(item.o("musicResponsiveListItemRenderer")) {
                 guard includeVideos || !song.isVideo else { return nil }
-                return ShelfItem(title: song.title, subtitle: song.artist, thumbnailUrl: song.thumbnailUrl,
-                                 videoId: song.videoId, browseId: nil, isVideo: song.isVideo)
+                return ShelfItem(title: song.title, subtitle: creditWithPlays(song.artist, item.o("musicResponsiveListItemRenderer")),
+                                 thumbnailUrl: song.thumbnailUrl, videoId: song.videoId, browseId: nil, isVideo: song.isVideo)
             }
             // A chart row with nothing to play — "Top artists" lists the artist alone, no track —
             // falls through parseResponsiveListItem (it demands a videoId) and used to drop the
@@ -333,6 +333,16 @@ public enum InnerTubeParser {
         shelf.rowsPerColumn = isGrid ? min(rows, 3) : nil
         shelf.headerThumbnailUrl = header.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails").bestThumbnail()
         return shelf
+    }
+
+    /// "Harris Jayaraj • 73M plays", as YouTube Music writes a Home song: the count sits in a column
+    /// of its own or behind the artist, and is left out where the row states none.
+    private static func creditWithPlays(_ artist: String, _ renderer: InnerTubeJSON?) -> String {
+        let plays = (renderer.a("flexColumns") ?? []).dropFirst().lazy
+            .flatMap { $0.o("musicResponsiveListItemFlexColumnRenderer").o("text").runs().splitText(" • ") }
+            .map(\.trimmedText)
+            .first { Patterns.playCount.matches($0) }
+        return plays.map { "\(artist) • \($0)" } ?? artist
     }
 
     private static func plainShelf(_ shelf: InnerTubeJSON, includeVideos: Bool) -> HomeShelf? {
@@ -525,11 +535,16 @@ public enum InnerTubeParser {
         var byId: [String: Song] = [:]
         // A release's own rows are credited by its header, not one by one.
         let credit = pageCredit(root)
+        let heading = headerRenderer(root).o("title").runs()
+        let show = heading.isBlankText ? nil : heading
         func walk(_ node: InnerTubeJSON) {
             switch node {
             case .object(let object):
                 if let renderer = object["musicResponsiveListItemRenderer"],
                    let song = parseResponsiveListItem(renderer, fallback: credit) {
+                    if byId.updateValue(song, forKey: song.videoId) == nil { order.append(song.videoId) }
+                }
+                if let renderer = object["musicMultiRowListItemRenderer"], let song = parseEpisodeRow(renderer, show: show) {
                     if byId.updateValue(song, forKey: song.videoId) == nil { order.append(song.videoId) }
                 }
                 for value in object.values { walk(value) }
@@ -541,6 +556,32 @@ public enum InnerTubeParser {
         }
         walk(root)
         return order.compactMap { byId[$0] }
+    }
+
+    /// An episode on a podcast's page. A show lists its episodes in a row of its own kind, with the
+    /// play action on the row, the date and views in one line and the length beside the progress;
+    /// none of it is where a song row keeps it, so a show read as songs came back empty.
+    /// `show` is what the page is called: the row doesn't repeat it.
+    static func parseEpisodeRow(_ renderer: InnerTubeJSON, show: String?) -> Song? {
+        let play = renderer.o("overlay").o("musicItemThumbnailOverlayRenderer").o("content")
+            .o("musicPlayButtonRenderer").o("playNavigationEndpoint")
+        guard let videoId = renderer.o("onTap").o("watchEndpoint").s("videoId")
+                ?? play.o("watchEndpoint").s("videoId") else { return nil }
+        let title = renderer.o("title").runs()
+        if title.isBlankText { return nil }
+        let thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails")
+        let length = renderer.o("playbackProgress").o("musicPlaybackProgressRenderer").o("durationText").runs()
+            .replacingOccurrences(of: "•", with: "").trimmedText
+        return Song(
+            videoId: videoId,
+            title: title,
+            artist: show ?? "",
+            thumbnailUrl: thumbnails.bestThumbnail(),
+            durationText: length.isEmpty ? nil : length,
+            // Never looked for in the music sources: a song of the same name isn't the episode.
+            isVideo: true,
+            isPodcast: true
+        )
     }
 
     /// Keep single-use account actions out of Song, which also goes into queues and backups.
@@ -1488,9 +1529,11 @@ public enum InnerTubeParser {
         /// Deliberately narrow: it has to leave "21 Savage" and "50 Cent" alone, so a number only
         /// disqualifies a segment when it is counting one of the words YouTube counts with.
         static let tally = TextPattern(
-            #"[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|hours?|minutes?|seconds?)\b.*"#,
+            #"[\d.,]+\s*(K|M|B|lakh|crore)?\s+(plays|views|likes|songs|tracks|subscribers|hours?|minutes?|seconds?)\b.*"#,
             caseInsensitive: true
         )
+        /// "73M plays", "4.8 crore views": how often a song was heard.
+        static let playCount = TextPattern(#"[\d.,]+\s*(K|M|B|lakh|crore)?\s+(plays?|views?)"#, caseInsensitive: true)
         /// Flags a browse card as video content: "50 videos" in a subtitle (instead of "50 songs"),
         /// or the word right in a title like "Daily Top Music Videos".
         static let videoWord = TextPattern(#"\bvideos?\b"#, caseInsensitive: true)

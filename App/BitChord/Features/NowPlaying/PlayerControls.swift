@@ -715,6 +715,9 @@ struct PlayerCircleGlyph: View {
     let symbol: String
     var active = false
     var style: Style = .disc
+    /// Off for a glyph that changes while its disc is on the move: the replace effect drew the old
+    /// one where it had been, off its circle, for as long as the effect ran.
+    var animatesSymbol = true
 
     var body: some View {
         switch style {
@@ -729,6 +732,7 @@ struct PlayerCircleGlyph: View {
         case .soft:
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .bold))
+                .contentTransition(.identity)
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(Color.white.opacity(0.16)))
@@ -741,7 +745,7 @@ struct PlayerCircleGlyph: View {
         let shape = Circle()
         return Image(systemName: symbol)
             .font(.system(size: 16, weight: .semibold))
-            .contentTransition(.symbolEffect(.replace))
+            .contentTransition(animatesSymbol ? .symbolEffect(.replace) : .identity)
             .foregroundStyle(.white)
             .artworkInk()
             .frame(width: 34, height: 34)

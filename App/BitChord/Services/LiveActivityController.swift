@@ -274,6 +274,8 @@ final class LiveActivityController {
     }
 
     #if canImport(ActivityKit)
+    private static let routineRefresh: TimeInterval = 60
+
     @available(iOS 17.0, *)
     private func shouldPush(
         next: PlaybackLiveActivityAttributes.ContentState,
@@ -299,7 +301,9 @@ final class LiveActivityController {
             return true
         }
         let elapsed = previous.isPlaying ? max(0, next.updatedAt.timeIntervalSince(previous.updatedAt)) : 0
-        if next.isPlaying, elapsed >= 2.0 {
+        // iOS runs the clock and the bar itself from the last update, so one is due only when what
+        // it shows is out. It was sent every few seconds for as long as a song played.
+        if next.isPlaying, elapsed >= Self.routineRefresh {
             return true
         }
         let expectedMs = min(previous.durationMs, max(0, previous.positionMs + Int64(elapsed * 1_000)))

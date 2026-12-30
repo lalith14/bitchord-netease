@@ -1067,6 +1067,10 @@ final class CollectionsStore {
                 } else {
                     loaded.library = first.library
                     loaded.songs = .success(first.songs.withArtwork(loaded.thumbnailUrl))
+                    if browseId.hasPrefix("MPSP") {
+                        TrackLog.i("Shows", "'\(loaded.title)' opened with \(first.songs.count) episodes"
+                            + (more == nil ? "" : ", more to follow"), about: nil)
+                    }
                 }
             } catch is CancellationError {
                 return
@@ -1128,7 +1132,13 @@ final class CollectionsStore {
                 guard pageGeneration[browseId] == generation, listener == service.listenerKey, let page = pages[browseId],
                       let existing = page.songs.value else { return nil }
                 var known = Set(existing.map(\.videoId))
-                let added = fetched.songs.filter { known.insert($0.videoId).inserted }.withArtwork(page.thumbnailUrl)
+                // A show's later pages carry no heading to name the show by.
+                let added = fetched.songs.filter { known.insert($0.videoId).inserted }.map { song in
+                    guard song.isPodcast, song.artist.isEmpty else { return song }
+                    var named = song
+                    named.artist = page.title
+                    return named
+                }.withArtwork(page.thumbnailUrl)
                 suggestions += fetched.suggested
                 if !added.isEmpty {
                     updatePage(browseId) { $0.songs = .success(existing + added) }

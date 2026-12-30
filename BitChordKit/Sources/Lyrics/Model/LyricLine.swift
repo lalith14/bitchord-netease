@@ -180,9 +180,7 @@ public struct LyricLine: Sendable {
         set { backgroundBox = newValue.map(LyricLineBox.init); invalidate() }
     }
 
-    /// Display-only translation: drive its sweep and bloom from the original vocal. See
-    /// `LyricsTranslator` — a translated sentence cannot keep the source's word boundaries,
-    /// so it borrows the source's character progress instead.
+    /// Another line whose words this one's sweep and bloom follow.
     public var timingSource: LyricLine? {
         get { timingSourceBox?.line }
         set { timingSourceBox = newValue.map(LyricLineBox.init) }

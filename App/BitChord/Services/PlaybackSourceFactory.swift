@@ -98,6 +98,8 @@ final class PlaybackSourceFactory {
     }
     /// Whether the device has no connection: a row then plays any whole copy it has on disk.
     var isOffline: @Sendable () -> Bool = { false }
+    /// On a connection paid for by the megabyte: mobile data, or a hotspot.
+    var isMetered: @Sendable () -> Bool = { false }
     /// Called on the main actor when YouTube's loudness figure for a video id first becomes known.
     var onLoudness: ((String) -> Void)?
     /// Rows reopened as a different copy of the same recording, by base item id: a quality

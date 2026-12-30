@@ -173,7 +173,7 @@ final class TabNavigationTests: XCTestCase {
         let playlist = UserPlaylist(playlistId: "PLtest", title: "Test", subtitle: "", thumbnailUrl: nil)
         let sheets: [AppSheet] = [.songActions(song), .browseActions(item), .playlistPicker([song]), .spotifyImport,
                                   .editPlaylist(playlist, listener: "test"), .audioOutput, .downloadManager, .lyricsSources,
-                                  .lyricsProvider, .lyricsOffset, .translationLanguage, .profileSwitcher, .googleSignIn,
+                                  .lyricsProvider, .lyricsOffset, .profileSwitcher, .googleSignIn,
                                   .partyInvite(code: "ABC234", server: nil)]
         // Host the destinations that read the environment while choosing the sheet.
         // For the others construct the route without invoking child views that access

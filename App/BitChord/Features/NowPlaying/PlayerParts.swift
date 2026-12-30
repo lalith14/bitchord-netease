@@ -309,7 +309,7 @@ struct PlayerMenuButton: View {
             case .cancelPick: share?.cancel()
             }
         } label: {
-            PlayerCircleGlyph(symbol: entry.symbol, style: settings.playerTheme == .coverColor ? .soft : .disc)
+            PlayerCircleGlyph(symbol: entry.symbol, style: settings.playerTheme == .coverColor ? .soft : .disc, animatesSymbol: false)
         }
         .buttonStyle(.plain)
         // The identifier stays the same handle for the disc wherever it leads; the label is what

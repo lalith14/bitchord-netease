@@ -1,5 +1,6 @@
 import BitChordCore
 import Canvas
+import InnerTube
 import SwiftUI
 import UIKit
 
@@ -653,49 +654,57 @@ struct SignatureAPIEditor: View {
     }
 }
 
-/// A live editor for the main Home feed. Changes are saved as each switch or drag completes.
+/// A live editor for the main Home feed: the sections YouTube sends now, in Home's order, and under
+/// them the ones it isn't sending today, whose place and switch are kept for when they come back.
+/// Changes are saved, and Home redrawn, as each switch or drag completes.
 struct HomeLayoutSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// Home loads its later sections as it is scrolled; the editor asks for the rest itself.
+    @State private var loadingRest = false
+    private static let mostPages = 8
 
     var body: some View {
         let sections = HomeFeedSections(feed: app.homeFeed, settings: settings, editing: true)
-        let rows = sections.rows
+        let today = sections.rows.filter { sections.present.contains($0.key) }
+        let away = sections.rows.filter { !sections.present.contains($0.key) }
         NavigationStack {
             List {
                 Section {
-                    ForEach(rows) { row in
-                        Toggle(isOn: Binding(
-                            get: { row.visible && !settings.homeSectionHiddenBySwitch(row.key) },
-                            set: { visible in
-                                var updated = rows
-                                guard let index = updated.firstIndex(where: { $0.key == row.key }) else { return }
-                                updated[index].visible = visible
-                                settings.homeLayout = HomeLayout(sections: updated)
-                                if visible { settings.showHomeSection(row.key) }
-                            }
-                        )) {
-                            Label(row.title, systemImage: symbol(for: row.key, dial: sections.speedDialKey))
-                                .lineLimit(2)
+                    ForEach(today) { row in toggle(row, in: sections) }
+                        .onMove { offsets, destination in
+                            var moved = today
+                            moved.move(fromOffsets: offsets, toOffset: destination)
+                            save(HomeLayout.reordered(sections.rows, shown: moved))
+                            TrackLog.i("Browse", "Arrange Home: the order is now \(moved.map(\.title).joined(separator: "; "))", about: nil)
                         }
-                        .toggleStyle(.switch)
+                    if loadingRest {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Loading the rest of Home").foregroundStyle(.secondary)
+                        }
                         .frame(minHeight: 44)
-                        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 12))
                         .listRowBackground(Color.primary.opacity(0.06))
-                    }
-                    .onMove { offsets, destination in
-                        var updated = rows
-                        updated.move(fromOffsets: offsets, toOffset: destination)
-                        settings.homeLayout = HomeLayout(sections: updated)
                     }
                 } header: {
                     Text(L10n.customizeHomeSubtitle)
                         .font(.subheadline)
                         .textCase(nil)
                         .padding(.bottom, 6)
+                }
+                if !away.isEmpty {
+                    Section {
+                        ForEach(away) { row in toggle(row, in: sections) }
+                    } header: {
+                        Text("Not on Home today")
+                            .font(.subheadline)
+                            .textCase(nil)
+                    } footer: {
+                        Text("YouTube changes these sections from day to day. Your choice is kept for when one comes back.")
+                    }
                 }
                 Section {
                     Button {
@@ -709,6 +718,7 @@ struct HomeLayoutSheet: View {
                     .listRowBackground(Color.primary.opacity(0.06))
                 }
             }
+            .task { await loadRest() }
             .environment(\.editMode, .constant(.active))
             .scrollContentBackground(.hidden)
             .navigationTitle(L10n.customizeHome)
@@ -730,6 +740,44 @@ struct HomeLayoutSheet: View {
                 Rectangle().fill(.thinMaterial)
             }
         }
+    }
+
+    private func toggle(_ row: HomeLayout.Section, in sections: HomeFeedSections) -> some View {
+        Toggle(isOn: Binding(
+            get: { row.visible && !settings.homeSectionHiddenBySwitch(row.key) },
+            set: { visible in
+                var updated = sections.rows
+                guard let index = updated.firstIndex(where: { $0.key == row.key }) else { return }
+                updated[index].visible = visible
+                save(updated)
+                if visible { settings.showHomeSection(row.key) }
+                TrackLog.i("Browse", "Arrange Home: '\(row.title)' is now \(visible ? "shown" : "hidden")", about: nil)
+            }
+        )) {
+            Label(HomeLayout.familyTitle(row.key) ?? row.title, systemImage: symbol(for: row.key, dial: sections.speedDialKey))
+                .lineLimit(2)
+        }
+        .toggleStyle(.switch)
+        .frame(minHeight: 44)
+        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 12))
+        .listRowBackground(Color.primary.opacity(0.06))
+    }
+
+    private func save(_ rows: [HomeLayout.Section]) {
+        settings.homeLayout = HomeLayout(sections: rows)
+    }
+
+    private func loadRest() async {
+        let feed = app.homeFeed
+        guard feed.continuation != nil else { return }
+        loadingRest = true
+        defer { loadingRest = false }
+        for _ in 0..<Self.mostPages {
+            guard !Task.isCancelled, feed.continuation != nil else { break }
+            await feed.loadMore(app.repository)
+            if feed.pageFailed { break }
+        }
+        TrackLog.i("Browse", "Arrange Home: \(feed.state.value?.count ?? 0) sections on Home now", about: nil)
     }
 
     private func symbol(for key: String, dial: String?) -> String {

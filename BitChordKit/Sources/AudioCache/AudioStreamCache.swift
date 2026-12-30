@@ -672,6 +672,9 @@ public struct AudioCachePrefetchItem: Sendable {
     public var source: (any AudioRangeDataSource)?
     /// The cheap half: resolve the stream URL into the resolver's own cache without fetching bytes.
     public var warmUp: (@Sendable () async throws -> Void)?
+    /// Waited for between the track's opening and the rest of it, or nil to go straight on. On mobile
+    /// data the rest is worth fetching only once the listener has settled on the song before it.
+    public var beforeTheRest: (@Sendable () async -> Void)?
 
     public init(key: AudioCacheKey, source: (any AudioRangeDataSource)?, warmUp: (@Sendable () async throws -> Void)? = nil) {
         self.key = key

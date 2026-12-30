@@ -76,8 +76,8 @@ struct HomeChipRow: View {
     }
 }
 
-/// YouTube Music's Listen again picks, filled down each column in feed order.
-/// A nil shelf reserves the same grid while Home loads.
+/// YouTube Music's Listen again picks as its Speed dial: three by three across the page, turned a
+/// page at a time, with a dot for each. A nil shelf reserves the same grid while Home loads.
 struct SpeedDialShelf: View {
     @Environment(PlayerController.self) private var player
     let shelf: HomeShelf?
@@ -85,42 +85,80 @@ struct SpeedDialShelf: View {
     let onOpen: (ShelfItem) -> Void
     let onMenu: (ShelfItem) -> Void
 
-    private let gap: CGFloat = 8
+    @State private var page: Int?
+
+    private let gap: CGFloat = 5
     private let corner: CGFloat = 10
+    private static let rowsPerPage = 3
+
+    private struct Page: Identifiable {
+        let id: Int
+        let entries: [IndexedShelfItem]
+    }
 
     var body: some View {
-        // Leave a peek of the next column on phones. Wider layouts reveal more columns.
-        let side = min(132, max(1, (width - BrowseMetrics.gutter) / 3.35 - gap))
-        let rowCount = min(3, max(1, shelf?.items.count ?? 3))
-        let rows = Array(repeating: GridItem(.fixed(side), spacing: gap), count: rowCount)
+        // Three across a phone; a wider window fits more of the same size.
+        let columns = max(3, Int((width - BrowseMetrics.gutter * 2) / 150))
+        let side = max(1, floor((width - BrowseMetrics.gutter * 2 - gap * CGFloat(columns - 1)) / CGFloat(columns)))
+        let entries = shelf.map { IndexedShelfItem.list($0.items) } ?? []
+        let perPage = columns * Self.rowsPerPage
+        let pages = stride(from: 0, to: entries.count, by: perPage).enumerated().map { number, start in
+            Page(id: number, entries: Array(entries[start..<min(start + perPage, entries.count)]))
+        }
+        let rows = shelf == nil ? Self.rowsPerPage : min(Self.rowsPerPage, max(1, (entries.count + columns - 1) / columns))
+        let height = CGFloat(rows) * (side + gap) - gap
+        let grid = Array(repeating: GridItem(.fixed(side), spacing: gap), count: columns)
         VStack(alignment: .leading, spacing: 0) {
             if shelf == nil {
                 SectionHeaderSkeleton()
             } else {
                 BrowseSectionHeader(title: L10n.speedDial)
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: rows, spacing: gap) {
-                    if let shelf {
-                        let playing = PlayingMatch.shelf(shelf.items, current: player.currentSong)
-                        ForEach(IndexedShelfItem.list(shelf.items)) { entry in
-                            tile(entry.item, side: side, isCurrent: playing.contains(entry.index))
-                                .cardGestures(item: entry.item, onOpen: onOpen, onMenu: onMenu)
-                                .prefetchingCovers(after: entry.index, in: shelf.items, ahead: 6,
-                                                   pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
+            if let shelf {
+                let playing = PlayingMatch.shelf(shelf.items, current: player.currentSong)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 0) {
+                        ForEach(pages) { page in
+                            LazyVGrid(columns: grid, alignment: .leading, spacing: gap) {
+                                ForEach(page.entries) { entry in
+                                    tile(entry.item, side: side, isCurrent: playing.contains(entry.index))
+                                        .cardGestures(item: entry.item, onOpen: onOpen, onMenu: onMenu)
+                                        .prefetchingCovers(after: entry.index, in: shelf.items, ahead: 9,
+                                                           pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
+                                }
+                            }
+                            .padding(.horizontal, BrowseMetrics.gutter)
+                            .frame(width: width, height: height, alignment: .topLeading)
+                            .id(page.id)
                         }
-                    } else {
-                        let columns = Int(ceil(width / (side + gap)))
-                        ForEach(0..<(columns * rowCount), id: \.self) { _ in
-                            ShimmerBlock(cornerRadius: corner)
-                                .frame(width: side, height: side)
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $page)
+                .frame(height: height)
+                if pages.count > 1 {
+                    HStack(spacing: 7) {
+                        ForEach(pages) { dot in
+                            Circle()
+                                .fill(Color.primary.opacity(dot.id == (page ?? 0) ? 0.95 : 0.3))
+                                .frame(width: 6, height: 6)
                         }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 12)
+                    .accessibilityHidden(true)
+                }
+            } else {
+                LazyVGrid(columns: grid, alignment: .leading, spacing: gap) {
+                    ForEach(0..<perPage, id: \.self) { _ in
+                        ShimmerBlock(cornerRadius: corner)
+                            .frame(width: side, height: side)
                     }
                 }
                 .padding(.horizontal, BrowseMetrics.gutter)
+                .frame(height: height, alignment: .top)
             }
-            .frame(height: CGFloat(rowCount) * (side + gap) - gap)
-            .scrollDisabled(shelf == nil)
         }
         .padding(.bottom, BrowseMetrics.shelfBottom)
         .accessibilityHidden(shelf == nil)
@@ -192,9 +230,10 @@ struct HomeShelfCard: View {
     @Environment(AppSettings.self) private var settings
     let item: ShelfItem
     let isCurrent: Bool
+    var size: CGFloat = BrowseMetrics.shelfCardWidth
 
     var body: some View {
-        let height = BrowseMetrics.shelfCardWidth
+        let height = size
         let width = height * settings.thumbnailAspect(isVideo: item.isVideo)
         VStack(alignment: .leading, spacing: 0) {
             CroppedArtwork(raw: item.thumbnailUrl, pixels: ArtworkSize.card, width: width, height: height, cornerRadius: 12)
@@ -395,7 +434,7 @@ struct IndexedShelfItem: Identifiable {
 }
 
 /// `RecentTrackRow`: a compact track row with a More button (the long-press menu).
-private struct RecentTrackRow: View {
+struct RecentTrackRow: View {
     let item: ShelfItem
     let isCurrent: Bool
     let onOpen: (ShelfItem) -> Void
@@ -411,7 +450,7 @@ private struct RecentTrackRow: View {
                     .font(BrowseFont.title)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text(item.subtitle)
+                Text(ShelfLocalization.cardSubtitle(item.subtitle))
                     .font(BrowseFont.body)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -615,6 +654,7 @@ struct YouTubeGridShelf: View {
 struct YouTubeCardShelf: View {
     @Environment(PlayerController.self) private var player
     let shelf: HomeShelf
+    var cardSize: CGFloat = BrowseMetrics.shelfCardWidth
     let onOpen: (ShelfItem) -> Void
     var onMenu: ((ShelfItem) -> Void)?
 
@@ -625,7 +665,7 @@ struct YouTubeCardShelf: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(IndexedShelfItem.list(shelf.items)) { entry in
-                        HomeShelfCard(item: entry.item, isCurrent: playing.contains(entry.index))
+                        HomeShelfCard(item: entry.item, isCurrent: playing.contains(entry.index), size: cardSize)
                             .cardGestures(item: entry.item, onOpen: onOpen, onMenu: onMenu)
                             .prefetchingCovers(after: entry.index, in: shelf.items, ahead: 6, pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
                     }

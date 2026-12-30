@@ -66,7 +66,7 @@ final class AppModel {
 
     let settings: AppSettings
     // Home and its layout editor use the same fetched shelves.
-    private(set) var homeFeed = HomeFeedModel()
+    private(set) var homeFeed = HomeFeedModel(disk: .standard)
     let appUsage = AppUsageReporter()
     let likeState: LikeState
     let searchHistory: SearchHistory
@@ -504,6 +504,7 @@ final class AppModel {
             onRefused: { url, status in Task { await resolver.onPlaybackRefused(url: url, statusCode: status) } }
         )
         sources.isOffline = { [network] in !network.status.isOnline }
+        sources.isMetered = { [network] in network.status.isMetered == true }
         engine.isOffline = { [network] in !network.status.isOnline }
         // An add-on's lossless and Atmos arrive as playlists: laid out as one file each, so the
         // cache fetches them once and keeps them.
@@ -1144,7 +1145,8 @@ final class AppModel {
     /// Changes the in-app language (nil follows the system) and rebuilds the UI in it.
     func setLanguage(_ code: String?) {
         LanguageBundle.override = code
-        homeFeed = HomeFeedModel()
+        HomeFeedDisk.standard.removeAll()
+        homeFeed = HomeFeedModel(disk: .standard)
         languageRevision += 1
     }
 
@@ -1308,7 +1310,6 @@ extension LyricsPreferences {
             sourceOrder: settings.lyricsSourceOrder.compactMap { Lyrics.LyricsSource(rawValue: $0.rawValue) },
             prioritizeSyllableSync: settings.prioritizeSyllableSync,
             offsetMs: settings.lyricsOffsetMs,
-            translationLanguage: settings.translationLanguage,
             blurUnfocusedLines: settings.lyricsBlur
         )
     }

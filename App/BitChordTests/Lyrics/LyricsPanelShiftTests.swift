@@ -17,7 +17,6 @@ final class LyricsPanelShiftTests: XCTestCase {
         let settings = makeTestSettings()
         let clock = LyricFrameClock()
         clock.reset(positionMs: 12_500, isPlaying: false)
-        let translation = LyricsTranslationController()
         let gutter = LyricsPanelMetrics.gutter
         let room = LyricsPanelMetrics.glowRoom
         let lines = LyricsDemo.wordSynced
@@ -26,8 +25,8 @@ final class LyricsPanelShiftTests: XCTestCase {
         let host = renderLyricsView(
             VStack(spacing: 0) {
                 Color.clear.frame(height: 120)
-                LyricsPanelContent(lines: lines, subLines: nil, looking: false, trackKey: "t", clock: clock,
-                                   isPlaying: false, translation: translation, onSeek: { _ in })
+                LyricsPanelContent(lines: lines, looking: false, trackKey: "t", clock: clock,
+                                   isPlaying: false, onSeek: { _ in })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Color.clear.frame(height: 300)
             }
@@ -82,13 +81,12 @@ final class LyricsPanelShiftTests: XCTestCase {
     func testTheLoadingPlaceholderStaysInsideThePanel() {
         let settings = makeTestSettings()
         let clock = LyricFrameClock()
-        let translation = LyricsTranslationController()
         let panelBottom: CGFloat = 120 + 220
         let host = renderLyricsView(
             VStack(spacing: 0) {
                 Color.black.frame(height: 120)
-                LyricsPanelContent(lines: [], subLines: nil, looking: true, trackKey: "t", clock: clock,
-                                   isPlaying: false, translation: translation, onSeek: { _ in })
+                LyricsPanelContent(lines: [], looking: true, trackKey: "t", clock: clock,
+                                   isPlaying: false, onSeek: { _ in })
                     .frame(maxWidth: .infinity)
                     .frame(height: 220)
                 // Where the player's controls are: see-through, as they are over the backdrop.

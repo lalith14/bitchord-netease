@@ -29,6 +29,17 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertTrue(matches(song("Paniyon Sa (From \"Satyameva Jayate\")", "Atif Aslam"), "Paniyon Sa", "Atif Aslam, Tulsi Kumar"))
     }
 
+    /// NetEase answered "Despacito (Remix)" with a DJ's own remix of it (29 December 2026).
+    func testARemixNamingSomebodyElseIsRefused() {
+        let title = "Despacito (Remix) (feat. Justin Bieber)", artist = "Luis Fonsi, Daddy Yankee"
+        XCTAssertFalse(matches(song("Despacito (DJ Gonzalez Remix)", artist, "3:48"), title, artist, 230))
+        XCTAssertTrue(matches(song("Despacito (Remix)", "Luis Fonsi, Daddy Yankee, Justin Bieber", "3:48"), title, artist, 230))
+        XCTAssertTrue(matches(song("Despacito (Justin Bieber Remix)", artist, "3:48"), title, artist, 230))
+        XCTAssertTrue(matches(song("Dancin (Krono Remix)", "Aaron Smith, Luvli, Krono"), "Dancin (Krono Remix) (feat. Luvli)", "Aaron Smith"))
+        XCTAssertTrue(matches(song("Con Calma (Remix feat. Katy Perry & Snow)", "Daddy Yankee"), "Con Calma (Remix) (feat. Snow)", "Daddy Yankee"))
+        XCTAssertTrue(matches(song("Wavin' Flag (Coca-Cola® Celebration Mix)", "K'NAAN"), "Wavin' Flag (Coca-Cola® Celebration Mix)", "K'NAAN"))
+    }
+
     func testStripsUploadLabellingFromEitherSide() {
         XCTAssertTrue(matches(song("Tum Hi Ho", "Arijit Singh"), "Tum Hi Ho Full Song", "Arijit Singh"))
         XCTAssertTrue(matches(song("Kesariya", "Arijit Singh"), "Kesariya - Brahmastra | Official Video", "Arijit Singh"))

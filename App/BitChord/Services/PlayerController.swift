@@ -1319,11 +1319,44 @@ final class PlayerController {
         let songs = queue.state.currentSong != nil && engine.playWhenReady
             ? Array(queue.state.upcoming.prefix(AudioStreamCache.queueDepth))
             : []
-        let items = songs.isEmpty ? [] : sources.prefetchItems(for: songs)
+        var items = songs.isEmpty ? [] : sources.prefetchItems(for: songs)
+        if !items.isEmpty { items[0].beforeTheRest = settledOnTheSong(playing: queue.state.currentSong) }
         let previous = readAheadJob
         readAheadJob = Task {
             _ = await previous?.value
             await cache.prefetch(items)
+        }
+    }
+
+    /// How far into a song counts as staying with it, before the next one is fetched whole on mobile data.
+    nonisolated private static let settledAfter: TimeInterval = 30
+    /// With this little left the next song is needed whatever was heard of this one.
+    nonisolated private static let nextIsDue: TimeInterval = 60
+
+    /// Skipping through songs on mobile data fetched each next one whole: a quarter of the data a
+    /// day's listening used went on lossless copies nobody heard. Only the opening is fetched ahead
+    /// until this song has played for half a minute; Wi-Fi doesn't wait.
+    private func settledOnTheSong(playing song: Song?) -> @Sendable () async -> Void {
+        let isMetered = sources.isMetered
+        let title = song?.title ?? ""
+        return { [weak self] in
+            guard isMetered() else { return }
+            let settled: @Sendable () async -> Bool = { [weak self] in
+                let controller = self
+                return await MainActor.run {
+                    guard let controller else { return true }
+                    let left = controller.duration > 0 ? controller.duration - controller.position : .infinity
+                    return controller.position >= PlayerController.settledAfter || left <= PlayerController.nextIsDue
+                }
+            }
+            guard !(await settled()) else { return }
+            TrackLog.d("AudioCache", "mobile data: only the opening of this song is fetched until '\(title)' has played "
+                + "\(Int(PlayerController.settledAfter)) s")
+            while !Task.isCancelled, isMetered(), !(await settled()) {
+                guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            }
+            guard !Task.isCancelled else { return }
+            TrackLog.d("AudioCache", "'\(title)' is being listened to: fetching the rest of this song now")
         }
     }
 

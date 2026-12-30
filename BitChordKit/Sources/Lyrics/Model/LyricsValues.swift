@@ -60,9 +60,6 @@ public struct LyricsPreferences: Hashable, Sendable, Codable {
     public var offsetMs: Int {
         didSet { offsetMs = LyricsOffset.clamp(offsetMs) }
     }
-    /// Language code the translate button translates into (`translationLanguage`). Blank
-    /// — the default — means "whatever the app is set to"; see `LyricsTranslationTarget`.
-    public var translationLanguage: String
     /// Blur on the lines that aren't being sung (`lyricsBlur`).
     public var blurUnfocusedLines: Bool
 
@@ -72,7 +69,6 @@ public struct LyricsPreferences: Hashable, Sendable, Codable {
         sourceOrder: [LyricsSource] = LyricsSource.allCases,
         prioritizeSyllableSync: Bool = false,
         offsetMs: Int = 0,
-        translationLanguage: String = "",
         blurUnfocusedLines: Bool = true
     ) {
         self.syncedLyricsEnabled = syncedLyricsEnabled
@@ -80,7 +76,6 @@ public struct LyricsPreferences: Hashable, Sendable, Codable {
         self.sourceOrder = sourceOrder
         self.prioritizeSyllableSync = prioritizeSyllableSync
         self.offsetMs = LyricsOffset.clamp(offsetMs)
-        self.translationLanguage = translationLanguage
         self.blurUnfocusedLines = blurUnfocusedLines
     }
 

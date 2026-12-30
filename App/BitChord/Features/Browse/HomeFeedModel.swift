@@ -48,6 +48,8 @@ final class HomeFeedModel {
     var pureYouTube = false
     private var supplementIds: [String] { pureYouTube ? [] : allSupplementIds }
     private static let recentsFeedKey = "recents"
+    /// The last page kept on the phone; nil keeps none (a category's page, tests).
+    private let disk: HomeFeedDisk?
 
     /// Keep the fetched shelves intact so changing preferences never needs a reload.
     func visibleShelves(hideRecents: Bool, hideVideos: Bool) -> [HomeShelf] {
@@ -63,8 +65,10 @@ final class HomeFeedModel {
         }
     }
 
-    init(category: HomeChip? = nil, supplementIds: [String] = BrowseCatalogDefaults.homeSupplementBrowseIds) {
+    init(category: HomeChip? = nil, supplementIds: [String] = BrowseCatalogDefaults.homeSupplementBrowseIds,
+         disk: HomeFeedDisk? = nil) {
         self.category = category
+        self.disk = disk
         self.allSupplementIds = supplementIds
     }
 
@@ -102,8 +106,10 @@ final class HomeFeedModel {
     /// The first page, from scratch: the page drops back to its skeleton, or, for a listener we
     /// switched away from, to the shelves they had then.
     func load(_ catalog: BrowseCatalog, listener: String?, signedIn: Bool) async {
+        let firstOfAll = loadedFor == nil
         if listener == nil {
             snapshots.removeAll()
+            disk?.removeAll()
         } else if case .some(.some(let leaving)) = loadedFor, leaving != listener, let shelves = state.value {
             snapshots[leaving] = shelves
         }
@@ -111,7 +117,14 @@ final class HomeFeedModel {
         let mine = generation
         loadedFor = .some(listener)
         chips = []
-        let snapshot = listener.flatMap { snapshots.removeValue(forKey: $0) }
+        // The app has just opened: the page from last time, while the fresh one is fetched.
+        let kept = firstOfAll ? listener.flatMap { disk?.page(for: $0, pure: pureYouTube) } : nil
+        if let kept, pureYouTube {
+            await freshen(kept, catalog, mine: mine, listener: listener)
+            return
+        }
+        if let kept { chips = kept.chips }
+        let snapshot = listener.flatMap { snapshots.removeValue(forKey: $0) } ?? kept?.shelves
         state = snapshot.map { LoadState.success($0) } ?? .loading
         awaitingInitialHome = snapshot == nil
         continuation = nil
@@ -167,6 +180,56 @@ final class HomeFeedModel {
         if snapshot != nil, generation == mine, !seenTitles.isEmpty, let shelves = state.value {
             state = .success(shelves.filter { seenTitles.contains($0.feedKey) })
         }
+        if generation == mine, !seenTitles.isEmpty { keep(for: listener) }
+    }
+
+    /// The app opened with a page kept from last time (Pure YouTube): it is on screen at once, and
+    /// the fresh one takes its place in one go, first two answers together, so nothing jumps about
+    /// or blinks while it is being read. With no answer the kept page stays.
+    private func freshen(_ kept: HomeFeedDisk.Page, _ catalog: BrowseCatalog, mine: Int, listener: String?) async {
+        chips = kept.chips
+        state = .success(kept.shelves)
+        awaitingInitialHome = false
+        recentlyPlayedLoading = false
+        continuation = nil
+        pageFailed = false
+        pagingMore = false
+        pendingShelves = 0
+        seenTitles.removeAll()
+        let asked = ContinuousClock.now
+        let age = max(0, Int(Date().timeIntervalSince(kept.savedAt) / 60))
+        TrackLog.i("Browse", "Home shown at once from last time: \(kept.shelves.count) sections, \(age) min old; "
+            + "asking YouTube for the fresh one", about: nil)
+        do {
+            let feed = try await catalog.home()
+            guard generation == mine else { return }
+            logSections(feed.shelves, first: true)
+            var shelves = feed.shelves
+            var token = feed.continuation
+            if let next = token, let more = try? await catalog.moreHome(token: next) {
+                guard generation == mine else { return }
+                logSections(more.shelves, first: false)
+                shelves += more.shelves
+                token = more.continuation == next ? nil : more.continuation
+            }
+            guard generation == mine else { return }
+            var rebuilt: [HomeShelf] = []
+            for shelf in shelves { appendUniqueShelf(shelf, to: &rebuilt) }
+            guard !rebuilt.isEmpty else { return }
+            if !feed.chips.isEmpty { chips = feed.chips }
+            continuation = token
+            state = .success(rebuilt)
+            keep(for: listener)
+            TrackLog.i("Browse", "the fresh Home took its place after \(TrackLog.ms(since: asked)) ms: \(rebuilt.count) sections", about: nil)
+        } catch {
+            guard generation == mine, !(error is CancellationError) else { return }
+            TrackLog.w("Browse", "the fresh Home didn't come; last time's stays up", error: error, about: nil)
+        }
+    }
+
+    private func keep(for listener: String?) {
+        guard category == nil, let listener, let disk, let shelves = state.value, !shelves.isEmpty else { return }
+        disk.save(shelves, chips: chips, for: listener, pure: pureYouTube)
     }
 
     /// Pull to refresh: re-fetches the core feed, Recents, and supplements without blanking the page.
@@ -298,6 +361,7 @@ final class HomeFeedModel {
         }
 
         guard generation == mine, loadedFor == .some(listener) else { return }
+        if coreLanded { keep(for: listener) }
         if !coreLanded, state.value == nil, let coreFailure {
             state = .error(BrowseErrorText.friendly(coreFailure))
         }
@@ -445,28 +509,32 @@ struct HomeFeedSections {
     let speedDialKey: String?
     let shelves: [HomeShelf]
     let shelfIndices: [String: Int]
+    /// The sections the feed holds now; the editor's other rows are ones it had before.
+    let present: Set<String>
 
     init(feed: HomeFeedModel, settings: AppSettings, editing: Bool = false) {
         let isHome = feed.category == nil
         // Pure YouTube: YouTube Music's sections only, in its order — no Recents, Top Picks, Find
-        // Your Mood or video sections (the editor still lists everything).
-        let pure = isHome && !editing && settings.pureYouTubeRecommendations
+        // Your Mood or video sections. The editor leaves them out too: their switches did nothing.
+        let pure = isHome && settings.pureYouTubeRecommendations
         let layout = isHome ? settings.homeLayout : HomeLayout()
         let source = feed.visibleShelves(hideRecents: (isHome && !editing && settings.hideRecents) || pure,
                                          hideVideos: settings.hideHomeVideos || pure)
         let dial = isHome && settings.homeSpeedDial ? source.first {
             !$0.items.isEmpty && ShelfLocalization.isSpeedDialSource($0.title)
         } : nil
-        let dialKey = dial.map { HomeLayout.shelfKey($0.title) }
+        let dialKey = dial.map { HomeLayout.shelfKey($0.title, subtitle: $0.subtitle) }
         speedDialKey = dialKey
 
-        var byKey: [String: HomeShelf] = [:]
+        // "Similar to" one artist and then another are two shelves of one section.
+        var byKey: [String: [HomeShelf]] = [:]
         var natural: [HomeLayout.Section] = []
         for shelf in source {
-            let key = HomeLayout.shelfKey(shelf.title)
-            guard byKey[key] == nil else { continue }
-            byKey[key] = shelf
-            let title = editing ? ShelfLocalization.title(shelf.title) : shelf.title
+            let key = HomeLayout.shelfKey(shelf.title, subtitle: shelf.subtitle)
+            byKey[key, default: []].append(shelf)
+            guard byKey[key]?.count == 1 else { continue }
+            let title = key == dialKey ? L10n.speedDial
+                : HomeLayout.familyTitle(key) ?? (editing ? ShelfLocalization.title(shelf.title) : shelf.title)
             natural.append(.init(key: key, title: title))
         }
 
@@ -482,8 +550,10 @@ struct HomeFeedSections {
             natural.insert(.init(key: HomeLayout.topPicks, title: BrowseStrings.topPicksForYou), at: 0)
             if let dialKey { natural.insert(.init(key: dialKey, title: L10n.speedDial), at: 0) }
         }
+        present = Set(natural.map(\.key))
         var ordered = layout.arranged(natural, editing: editing)
         if isHome {
+            if pure { ordered.removeAll { [HomeLayout.topPicks, HomeLayout.recents, HomeLayout.moods].contains($0.key) } }
             if !editing { ordered.removeAll { settings.homeSectionHiddenBySwitch($0.key) } }
             // A newly enabled Speed dial leads unless the listener already positioned that shelf.
             if let dialKey, !layout.sections.contains(where: { $0.key == dialKey }),
@@ -491,15 +561,39 @@ struct HomeFeedSections {
                 ordered.insert(ordered.remove(at: index), at: 0)
             }
         }
-        rows = ordered
-        var indices: [String: Int] = [:]
-        var displayed: [HomeShelf] = []
+        // Each shelf of a section gets a row of its own; the editor keeps one row a section.
+        var shelfOf: [String: HomeShelf] = [:]
+        var expanded: [HomeLayout.Section] = []
         for row in ordered {
-            if let shelf = byKey[row.key] {
-                indices[row.key] = displayed.count
-                displayed.append(shelf)
+            guard let group = byKey[row.key], !editing else {
+                expanded.append(row)
+                continue
+            }
+            for (number, shelf) in group.enumerated() {
+                let key = number == 0 ? row.key : "\(row.key)#\(shelf.feedKey)"
+                expanded.append(.init(key: key, title: shelf.title))
+                shelfOf[key] = shelf
             }
         }
+        // Nothing arranged by hand: the shelves of one section stay apart, where the feed put them.
+        if layout.sections.isEmpty, shelfOf.count > byKey.count {
+            let place = Dictionary(source.enumerated().map { ($0.element.feedKey, $0.offset) }, uniquingKeysWith: { first, _ in first })
+            let movable = expanded.indices.filter { shelfOf[expanded[$0].key] != nil && expanded[$0].key != dialKey }
+            let inFeedOrder = movable.map { expanded[$0] }.sorted { first, second in
+                let here = shelfOf[first.key].flatMap { place[$0.feedKey] } ?? 0
+                let there = shelfOf[second.key].flatMap { place[$0.feedKey] } ?? 0
+                return here < there
+            }
+            for (slot, row) in zip(movable, inFeedOrder) { expanded[slot] = row }
+        }
+        var indices: [String: Int] = [:]
+        var displayed: [HomeShelf] = []
+        for row in expanded {
+            guard let shelf = shelfOf[row.key] else { continue }
+            indices[row.key] = displayed.count
+            displayed.append(shelf)
+        }
+        rows = expanded
         shelfIndices = indices
         shelves = displayed
     }

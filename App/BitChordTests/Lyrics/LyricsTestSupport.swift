@@ -53,8 +53,8 @@ func hostLyricsPanel(lines: [LyricLine], clock: LyricFrameClock, settings: AppSe
     renderLyricsView(
         VStack(spacing: 0) {
             Color.clear.frame(height: panelTop)
-            LyricsPanelContent(lines: lines, subLines: nil, looking: false, trackKey: "t", clock: clock,
-                               isPlaying: false, translation: LyricsTranslationController(), onSeek: { _ in })
+            LyricsPanelContent(lines: lines, looking: false, trackKey: "t", clock: clock,
+                               isPlaying: false, onSeek: { _ in })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Color.clear.frame(height: 300)
         }
@@ -89,47 +89,5 @@ extension UIHostingController {
             if tops.count == texts.count { frames.append(tops) }
         }
         return frames
-    }
-}
-
-/// Serves Google Translate's recorded answers for two lines of YOASOBI's 夜に駆ける (the Lyrics
-/// module's fixtures), so translation runs offline.
-final class RecordedTranslateURLProtocol: URLProtocol {
-    static let translated = Data(base64Encoded: "W1tbIkFzIHRoZSBxdWlldCBoYXJib3IgbGlnaHRzIHVwXG4iLCLpnZnjgYvjgarmuK/jgavnga/jgorjgYzjgajjgoLjgovpoIPjgatcbiIsbnVsbCxudWxsLDMsbnVsbCxudWxsLFtbXV0sW1tbIjg2MTBkZWQ2YWUxZjljMTk2NTliZmE5YmNiNzM0NGU3IiwiamFfZW5fMjAyM3ExLm1kIl0sdHJ1ZV1dXSxbIu6AgDAwMDHugIFcbiIsIu6AgDAwMDHugIFcbiIsbnVsbCxudWxsLDMsbnVsbCxudWxsLFtbXV0sW1tbIjg2MTBkZWQ2YWUxZjljMTk2NTliZmE5YmNiNzM0NGU3IiwiamFfZW5fMjAyM3ExLm1kIl0sdHJ1ZV1dXSxbIkluIHRoZSBtb3JuaW5nLCBkaXN0YW50IHdhdmVzIGtub2NrIGF0IHRoZSB3aW5kb3ciLCLpgaDjgYTms6Ljga7pn7PjgYznqpPjgpLjgZ/jgZ/jgY/mnJ0iLG51bGwsbnVsbCwzLG51bGwsbnVsbCxbW11dLFtbWyI4NjEwZGVkNmFlMWY5YzE5NjU5YmZhOWJjYjczNDRlNyIsImphX2VuXzIwMjNxMS5tZCJdXV1dXSxudWxsLCJqYSIsbnVsbCxudWxsLG51bGwsMSxbXSxbWyJqYSJdLG51bGwsWzFdLFsiamEiXV1d")!
-    static let romanized = Data(base64Encoded: "W1tbbnVsbCxudWxsLG51bGwsIlNoaXp1a2EgbmEgbWluYXRvIG5pIGFrYXJpIGdhIHRvbW9ydSBrb3JvIG5pIO6AgCAwMDAxIO6AgSB0xY1pIG5hbWkgbm8gb3RvIGdhIG1hZG8gbyB0YXRha3UgYXNhIl1dLG51bGwsImphIixudWxsLG51bGwsbnVsbCwxLFtdLFtbImphIl0sbnVsbCxbMV0sWyJqYSJdXV0=")!
-
-    static func session() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [RecordedTranslateURLProtocol.self]
-        return URLSession(configuration: configuration)
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let body = Self.body(of: request)
-        let wantsRomanization = body.contains("dt=rm") || (request.url?.query ?? "").contains("dt=rm")
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: wantsRomanization ? Self.romanized : Self.translated)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
-
-    private static func body(of request: URLRequest) -> String {
-        if let data = request.httpBody { return String(decoding: data, as: UTF8.self) }
-        guard let stream = request.httpBodyStream else { return "" }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4_096)
-        while stream.hasBytesAvailable {
-            let read = stream.read(&buffer, maxLength: buffer.count)
-            if read <= 0 { break }
-            data.append(buffer, count: read)
-        }
-        return String(decoding: data, as: UTF8.self)
     }
 }

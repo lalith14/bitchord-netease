@@ -79,7 +79,6 @@ final class SettingsSearchTests: XCTestCase {
     func testLyricsRowsFollowSyncedLyrics() {
         let off = ids(SettingsCatalog.groups(visibility: SettingsVisibility(syncedLyrics: false), search: SettingsSearch("")))
         XCTAssertFalse(off.contains(.lyricsSources))
-        XCTAssertFalse(off.contains(.translationLanguage))
         let on = ids(SettingsCatalog.groups(visibility: SettingsVisibility(syncedLyrics: true), search: SettingsSearch("")))
         XCTAssertTrue(on.contains(.lyricsSources))
     }

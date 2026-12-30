@@ -84,7 +84,7 @@ private struct PipelineStages: View {
         let first = centers[.trackInfo] ?? 0
         let last = centers[.outputDevice] ?? 0
         let running = flowing && last > first
-        TimelineView(.animation(paused: !running)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !running)) { context in
             let elapsed = max(0, context.date.timeIntervalSince(origin))
             let phase = elapsed.truncatingRemainder(dividingBy: 2.4) / 2.4
             let pulse = first + (last - first) * min(1, phase / 0.85)

@@ -297,14 +297,6 @@ enum LyricHandover {
     }
 }
 
-extension String {
-    /// Whether a translation actually says something different from the original — a line the
-    /// service handed back unchanged gets no second copy of itself.
-    func lyricDiffers(from original: String) -> Bool {
-        trimmingCharacters(in: .whitespacesAndNewlines).lowercased() != original.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    }
-}
-
 extension LyricLine {
     /// The answering vocal without the parentheses text-only sources wrap it in; Apple Music
     /// draws the equivalent line bare. Applied to the words too, so the sweep still finds each

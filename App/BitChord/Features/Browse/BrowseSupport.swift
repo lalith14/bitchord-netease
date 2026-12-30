@@ -186,6 +186,8 @@ enum BrowseMetrics {
     static let gutter: CGFloat = AppTheme.gutter
     /// `SHELF_CARD_WIDTH`.
     static let shelfCardWidth: CGFloat = 150
+    /// "Albums for you" on Home: about two across the page.
+    static let bigShelfCardWidth: CGFloat = 176
     /// Space between cards in a shelf.
     static let cardSpacing: CGFloat = 14
     /// `HERO_CARD_RATIO` (width / height).

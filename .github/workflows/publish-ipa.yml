@@ -178,9 +178,9 @@ jobs:
           if not notes:
               notes = ["Rebuilt with no visible changes"]
           number = (f"Version {version} ({build}): BitChord {version} with NetEase as its source of sound. "
-                    "It is an app of its own, beside BitChord, with its own songs, downloads and settings.")
+                    "It is an app of its own, with its own songs, downloads and settings.")
           install = ("in Feather, sign it and install it. For an update, use the same certificate and install "
-                     "it over the BitChord N you have (don't delete the old one, or your downloads "
+                     "it over this BitChord you have (don't delete the old one, or your downloads "
                      "and settings go with it).")
           text = "\n".join(["What's new in this build:", *[f"• {line}" for line in notes], "",
                             number, "", f"Install: {install}"]) + "\n"
@@ -207,7 +207,7 @@ jobs:
           else
             gh release create "${TAG}" "${FILE}" --repo "${GITHUB_REPOSITORY}" \
               --target "${SHA}" \
-              --title "BitChord N ${VERSION} (${BUILD}) · ${SHA:0:7}" \
+              --title "BitChord ${VERSION} (${BUILD}) · ${SHA:0:7}" \
               --notes-file release-body.md \
               --latest
           fi
@@ -246,20 +246,21 @@ jobs:
           else:
               # First publish: start from the original app list, as this fork's own source.
               data = json.load(open("src/docs/apps.json", encoding="utf-8"))
-              data["name"] = f"BitChord N ({owner})"
+              data["name"] = f"BitChord ({owner})"
               data["subtitle"] = "BitChord with NetEase as its source of sound"
               data["identifier"] = f"{os.environ['BUNDLE']}.source"
               data["website"] = f"https://github.com/{repo}"
               data["iconURL"] = f"{raw}/main/docs/assets/bitchord-icon-192.png"
               data["news"] = []
               data["apps"] = data["apps"][:1]
-              data["apps"][0]["name"] = "BitChord N"
               data["apps"][0]["bundleIdentifier"] = os.environ["BUNDLE"]
               data["apps"][0]["iconURL"] = data["iconURL"]
               data["apps"][0]["developerName"] = f"Karthik (K007-K), fixes by {owner}"
               data["apps"][0]["versions"] = []
           data["sourceURL"] = f"{raw}/{os.environ['SOURCE_BRANCH']}/source.json"
+          data["name"] = f"BitChord ({owner})"
           app = data["apps"][0]
+          app["name"] = "BitChord"
           notes = open("release-notes.md", encoding="utf-8").read().strip()
           entry = {
               "version": os.environ["VERSION"],

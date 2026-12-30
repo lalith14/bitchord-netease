@@ -2,6 +2,7 @@ import BitChordCore
 import Canvas
 import ListenTogether
 import Lyrics
+import Playback
 import PlaybackPolicy
 import PlaybackQueue
 import SwiftUI
@@ -645,11 +646,16 @@ private struct PortraitPlayer: View {
                 ArtworkDriftBackdrop(
                     image: artworkImage,
                     playing: player.isPlaying && portraitScenePhase == .active && !DeviceStrain.shared.isHot,
-                    bass: settings.bassPulse
+                    bass: settings.bassPulse && hearsBass
                         ? BassBeatFeed(listen: { player.setBassListening($0) }, latest: { player.latestBassEvent })
                         : nil
                 )
             }
+        }
+        .onChange(of: hearsBass) { _, hears in
+            guard drifts, settings.bassPulse, player.signalPath != nil else { return }
+            TrackLog.d("Player", hears ? "Bass pulse: this song passes through the sound tools, so its beat is heard"
+                : "Bass pulse: off for this song: its sound is left untouched, so there is no beat to read", about: song.videoId)
         }
         .onChange(of: drifts, initial: true) { _, on in
             let look: String = on ? (settings.bassPulse ? "drifting colours + bass pulse" : "drifting colours") : "still"
@@ -659,6 +665,10 @@ private struct PortraitPlayer: View {
             TrackLog.d("Player", "Player backdrop: \(look)\(lowPower)", about: nil)
         }
     }
+
+    /// The beat detector sits in the sound tools. A lossless song that needs none of them plays
+    /// around them, and asking the detector for beats 36 times a second then found nothing.
+    private var hearsBass: Bool { player.signalPath == .processed }
 
     /// The moving colours over the backdrop: on by setting, and not under anything that asks the
     /// app to move or blur less, nor on the Simple and legacy themes.
@@ -713,7 +723,10 @@ private struct PortraitPlayer: View {
         }
         .contentShape(Rectangle())
         .gesture(artworkDrag)
-        .transition(.opacity)
+        // The title here and the one in the panel's header are two views: one has gone before the
+        // other is up, or the name was read twice, one over the other, all the way across.
+        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.14)),
+                                removal: .opacity.animation(.linear(duration: 0.09))))
     }
 
     /// The card's place in the layout. The artwork itself is drawn by ``artworkOverlay``.
@@ -838,6 +851,8 @@ private struct PortraitPlayer: View {
             .mask { Rectangle().padding(.horizontal, -NowPlayingLayout.gutter) }
             .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.25)))
         }
+        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.26).delay(0.08)),
+                                removal: .opacity.animation(.easeOut(duration: 0.14))))
     }
 
     // MARK: Gestures

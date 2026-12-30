@@ -132,35 +132,3 @@ final class LiveLyricsProviderTests: XCTestCase {
         XCTAssertEqual(second?.source, .kuGou)
     }
 }
-
-/// Translation and romanization against Google's live endpoints, with a Japanese song.
-final class LiveLyricsTranslationTests: XCTestCase {
-    override func setUp() async throws {
-        try requireLiveTests()
-    }
-
-    private func japanese() async throws -> [LyricLine] {
-        let lines = try await LrcLibProvider().lyrics(title: "夜に駆ける", artist: "YOASOBI", durationMs: 261_000)
-        return try XCTUnwrap(lines, "LRCLIB has 夜に駆ける")
-    }
-
-    func testJapaneseLyricsBecomeEnglishAndTheTimingStillMatches() async throws {
-        let source = try await japanese()
-        let result = await LyricsTranslator(cacheDirectory: nil).translate(trackId: "yoru-live", lines: source, targetLanguage: "en")
-        guard case .translated(let lines, let language, _) = result else { return XCTFail("\(result)") }
-        print("LIVE translate ja→en: \(lines.sung.prefix(3).map(\.text))")
-        XCTAssertEqual(language, "ja")
-        XCTAssertEqual(lines.map(\.timeMs), source.map(\.timeMs))
-        XCTAssertEqual(lines.map(\.isGap), source.map(\.isGap))
-        XCTAssertFalse(LyricsTranslator.hasNonLatinLetters(LyricsTranslator.flatten(lines)), "English, not Japanese")
-    }
-
-    func testJapaneseLyricsRomanize() async throws {
-        let source = try await japanese()
-        let result = await LyricsTranslator(cacheDirectory: nil).romanize(trackId: "yoru-live", lines: source, targetLanguage: "en")
-        guard case .romanized(let lines, _, _) = result else { return XCTFail("\(result)") }
-        print("LIVE romanize ja: \(lines.sung.prefix(3).map(\.text))")
-        XCTAssertEqual(lines.map(\.timeMs), source.map(\.timeMs))
-        XCTAssertTrue(lines.sung.first?.text.lowercased().contains("shizumu") ?? false)
-    }
-}

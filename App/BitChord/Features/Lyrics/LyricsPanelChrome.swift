@@ -52,8 +52,6 @@ enum LyricsPanelMetrics {
     static let gapDotGap: CGFloat = 5
     static let gapDotRest = 0.25
     static let gapRestScale: CGFloat = 0.76
-    /// SUB_LYRIC_TUCK.
-    static let subTuck: CGFloat = 6
     /// CONTROLS_SCROLL_SLOP: roughly a line of body text.
     static let controlsScrollSlop: CGFloat = 20
     /// The fade at the list's top and bottom edges (fadingEdges).

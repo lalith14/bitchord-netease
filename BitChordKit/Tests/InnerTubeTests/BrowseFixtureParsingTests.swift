@@ -47,6 +47,21 @@ final class FeedFixtureParsingTests: XCTestCase {
         XCTAssertTrue(explore[0].items.allSatisfy { $0.browseId?.hasPrefix("MPREb") == true })
     }
 
+    /// A podcast's page lists its episodes in rows of their own kind (recorded 30 December 2026).
+    func testAShowsEpisodesAreReadFromTheirOwnRows() throws {
+        let show = try Fixtures.json("show.json")
+        let page = YTMusicRepository.page(of: show)
+        XCTAssertEqual(page.songs.map(\.title), ["Cops Discover Grieving Uncles Horrifying Secret",
+                                                 "82 Police Units Hunt Down the Arizona Cop Killer",
+                                                 "Killer Caught On Camera Moments After Butchering His Targets"])
+        let first = try XCTUnwrap(page.songs.first)
+        XCTAssertEqual(first.videoId, "HK_uncmI15I")
+        XCTAssertEqual(first.artist, "Solved Files Podcast")
+        XCTAssertEqual(first.durationText, "50 min")
+        XCTAssertTrue(first.isPodcast)
+        XCTAssertNotNil(page.continuation, "the rest of the episodes follow")
+    }
+
     func testMoodsAndGenresKeepEveryButtonsParams() throws {
         let sections = InnerTubeParser.parseMoodAndGenres(try Fixtures.json("moods_and_genres.json"))
         XCTAssertEqual(sections.map(\.title), ["Moods & moments", "Genres"])

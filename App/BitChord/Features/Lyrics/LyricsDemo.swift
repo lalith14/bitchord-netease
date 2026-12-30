@@ -46,14 +46,6 @@ enum LyricsDemo {
         LyricLine(timeMs: 19_200, text: "小さな舟で明日へ向かった", sungUntilMs: 24_000),
     ]
 
-    static let japaneseTranslated: [LyricLine] = [
-        LyricLine(timeMs: 1_410, text: "As the quiet harbor lights up", sungUntilMs: 6_830),
-        LyricLine(timeMs: 6_830, text: ""),
-        LyricLine(timeMs: 8_920, text: "In the morning, distant waves knock at the window", sungUntilMs: 15_680),
-        LyricLine(timeMs: 15_680, text: "Singing \"welcome home\"", sungUntilMs: 19_200),
-        LyricLine(timeMs: 19_200, text: "We set off for tomorrow in a little boat", sungUntilMs: 24_000),
-    ]
-
     /// Plain lyrics with Genius-style section headers.
     static let plain: [LyricLine] = [
         LyricLine(timeMs: 0, text: "[Verse 1]"),
@@ -121,7 +113,6 @@ extension View {
 private struct LyricsDebugHost: View {
     let screen: String
     @State private var clock = LyricFrameClock()
-    @State private var translation = LyricsTranslationController()
     @State private var session = LyricsSession(repository: LyricsDemo.repository())
     @State private var sheetShown = true
     @State private var startedAt = Date()
@@ -135,7 +126,7 @@ private struct LyricsDebugHost: View {
             LinearGradient(colors: [Color(red: 0.16, green: 0.20, blue: 0.34), Color(red: 0.05, green: 0.06, blue: 0.10)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             switch screen {
-            case "panel", "translated", "plain", "loading", "empty":
+            case "panel", "plain", "loading", "empty":
                 panel
                     .padding(.horizontal, LyricsPanelMetrics.gutter)
                     .padding(.top, 20)
@@ -162,7 +153,7 @@ private struct LyricsDebugHost: View {
     }
 
     private var sheetBinding: Binding<Bool> {
-        Binding(get: { sheetShown && ["provider", "offset", "sources", "translation"].contains(screen) }, set: { sheetShown = $0 })
+        Binding(get: { sheetShown && ["provider", "offset", "sources"].contains(screen) }, set: { sheetShown = $0 })
     }
 
     @ViewBuilder
@@ -174,31 +165,26 @@ private struct LyricsDebugHost: View {
                 .presentationDetents([.medium, .large])
         case "offset":
             LyricsOffsetSheet()
-        case "sources":
-            LyricsSourcesSheet()
         default:
-            TranslationLanguageSheet()
+            LyricsSourcesSheet()
         }
     }
 
     @ViewBuilder
     private var panel: some View {
         switch screen {
-        case "translated":
-            LyricsPanelContent(lines: LyricsDemo.japanese, subLines: LyricsDemo.japaneseTranslated, looking: false, trackKey: "ja",
-                               clock: clock, isPlaying: playing, translation: translation, onSeek: seek)
         case "plain":
-            LyricsPanelContent(lines: LyricsDemo.plain, subLines: nil, looking: false, trackKey: "plain",
-                               clock: clock, isPlaying: playing, translation: translation, onSeek: seek)
+            LyricsPanelContent(lines: LyricsDemo.plain, looking: false, trackKey: "plain",
+                               clock: clock, isPlaying: playing, onSeek: seek)
         case "loading":
-            LyricsPanelContent(lines: [], subLines: nil, looking: true, trackKey: "loading",
-                               clock: clock, isPlaying: playing, translation: translation, onSeek: seek)
+            LyricsPanelContent(lines: [], looking: true, trackKey: "loading",
+                               clock: clock, isPlaying: playing, onSeek: seek)
         case "empty":
-            LyricsPanelContent(lines: [], subLines: nil, looking: false, trackKey: "empty",
-                               clock: clock, isPlaying: playing, translation: translation, onSeek: seek)
+            LyricsPanelContent(lines: [], looking: false, trackKey: "empty",
+                               clock: clock, isPlaying: playing, onSeek: seek)
         default:
-            LyricsPanelContent(lines: LyricsDemo.wordSynced, subLines: nil, looking: false, trackKey: "demo",
-                               clock: clock, isPlaying: playing, translation: translation, onSeek: seek)
+            LyricsPanelContent(lines: LyricsDemo.wordSynced, looking: false, trackKey: "demo",
+                               clock: clock, isPlaying: playing, onSeek: seek)
         }
     }
 

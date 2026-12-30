@@ -23,7 +23,8 @@ struct SkeletonBlock: View {
         if reduceMotion {
             block
         } else {
-            TimelineView(.animation) { context in
+            // 30 frames a second: a slow pulse of a grey box needs no more, and a page has dozens.
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                 let phase = context.date.timeIntervalSinceReferenceDate
                     .truncatingRemainder(dividingBy: Self.period) / Self.period
                 block.opacity(1 - 0.55 * (1 - cos(2 * .pi * phase)) / 2)

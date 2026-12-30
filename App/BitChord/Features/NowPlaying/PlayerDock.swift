@@ -129,7 +129,7 @@ enum PlayerDockMotion {
     /// How much of the system's dark blur the band reaches at its edge.
     static let edgeBlur: CGFloat = 0.45
     static let layoutWait: Duration = .milliseconds(300)
-    static let layoutQuiet: Duration = .milliseconds(80)
+    static let layoutQuiet: Duration = .milliseconds(40)
     static let liftSpringBack = Animation.interpolatingSpring(mass: 1, stiffness: 400, damping: 26)
 
     static func rect(open: CGRect, mini: CGRect, t: CGFloat, travel: CGFloat) -> CGRect {
@@ -280,10 +280,36 @@ final class PlayerDock {
     @ObservationIgnored private var carry: (share: CGFloat, from: CGFloat, to: CGFloat)?
     @ObservationIgnored private var slide: Slide?
     @ObservationIgnored private var pendingOpenVelocity: CGFloat?
+    /// How the trip under way is being drawn, for the log: a trip is where a slow frame shows.
+    @ObservationIgnored private var trip = Trip()
+    @ObservationIgnored private var askedToOpen: ContinuousClock.Instant?
     @ObservationIgnored private var layoutWait: Task<Void, Never>?
     @ObservationIgnored private var link: CADisplayLink?
     @ObservationIgnored private let reduced: @MainActor () -> Bool
     @ObservationIgnored private let drivesFrames: Bool
+
+    private struct Trip {
+        /// A frame that comes later than this after the one before it is missed at 60 a second.
+        static let late: CFTimeInterval = 0.021
+
+        var last: CFTimeInterval?
+        var began: CFTimeInterval = 0
+        var frames = 0
+        var lateFrames = 0
+        var worst: CFTimeInterval = 0
+
+        mutating func frame(at now: CFTimeInterval) {
+            guard let last else {
+                (self.last, began) = (now, now)
+                return
+            }
+            let gap = now - last
+            self.last = now
+            frames += 1
+            worst = max(worst, gap)
+            if gap > Self.late { lateFrames += 1 }
+        }
+    }
 
     private struct Slide {
         var from: CGFloat, to: CGFloat, velocity: CGFloat   // fraction units, fraction/s
@@ -351,6 +377,7 @@ final class PlayerDock {
             return
         }
         setFraction(0)
+        askedToOpen = .now
         pendingOpenVelocity = velocity
         setPresented(true)
         layoutWait = Task { [weak self] in
@@ -452,7 +479,9 @@ final class PlayerDock {
         if current.start == nil {
             current.start = now
             slide = current
+            trip = Trip()
         }
+        trip.frame(at: now)
         let result = PlayerDockMotion.spring(
             from: current.from, to: current.to, velocity: current.velocity,
             elapsed: (now - start) * (reduced() ? PlayerDockMotion.reducedPace : 1) / Self.timeScale,
@@ -463,10 +492,25 @@ final class PlayerDock {
         guard result.settled else { return }
         slide = nil
         stopLink()
+        logTrip(opened: current.to == 1)
         current.then?()
     }
 
     // MARK: Private
+
+    /// One line a trip: how smoothly it was drawn, and how long an opening took to set off.
+    private func logTrip(opened: Bool) {
+        guard drivesFrames, trip.frames > 2, let last = trip.last, last > trip.began else { return }
+        let seconds = last - trip.began
+        var line = "player \(opened ? "opened" : "closed") in \(Int((seconds * 1_000).rounded())) ms at "
+            + "\(Int((Double(trip.frames) / seconds).rounded())) frames a second, \(trip.lateFrames) of \(trip.frames) late, "
+            + "longest \(Int((trip.worst * 1_000).rounded())) ms"
+        if opened, let askedToOpen {
+            line += "; it set off \(max(0, TrackLog.ms(since: askedToOpen) - Int64((seconds * 1_000).rounded()))) ms after the tap"
+        }
+        askedToOpen = nil
+        TrackLog.d("Player", line, about: nil)
+    }
 
     private func start(to target: CGFloat, velocity: CGFloat, then: (@MainActor () -> Void)? = nil) {
         let up = target >= fraction
@@ -494,7 +538,7 @@ final class PlayerDock {
     private func startOnceLayoutSettles() {
         Task { [weak self] in
             while let self, self.pendingOpenVelocity != nil, ContinuousClock.now - self.lastLayoutChange < PlayerDockMotion.layoutQuiet {
-                try? await Task.sleep(for: .milliseconds(20))
+                try? await Task.sleep(for: .milliseconds(10))
             }
             self?.startPendingOpen()
         }
@@ -684,7 +728,9 @@ private struct DockStats: ViewModifier {
         content
             .dockFade(cutsEdge: false)
             .opacity(shown ? 1 : 0)
-            .animation(.easeOut(duration: 0.2), value: shown)
+            // Gone the moment the artwork leaves, not over its first fifth of a second: the stats
+            // stay where they are, so fading they hung in the air, over the page or the title.
+            .animation(shown ? .easeOut(duration: 0.2) : nil, value: shown)
     }
 }
 

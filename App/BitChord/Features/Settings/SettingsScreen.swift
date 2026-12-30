@@ -717,13 +717,6 @@ struct SettingsScreen: View {
                         subtitle: names.isEmpty ? L10n.noLyricsSourcesEnabled : names.joined(separator: ", ")) {
                 router.present(.lyricsSources)
             }
-        case .translationLanguage:
-            SettingsRow(symbol: "character.bubble", title: L10n.translationLanguage,
-                        subtitle: settings.translationLanguage.isEmpty
-                            ? L10n.translationLanguageSubtitle
-                            : TranslationLanguage.displayName(for: settings.translationLanguage, in: LanguageBundle.locale)) {
-                router.present(.translationLanguage)
-            }
 
         case .cachedSongs:
             let subtitle: String = if let count = cachedSongCount {
