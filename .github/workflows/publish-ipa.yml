@@ -139,7 +139,7 @@ jobs:
           fi
           cat ipa-info.env >> "${GITHUB_OUTPUT}"
           mkdir -p out
-          final="out/BitChord-${version}-${build}-${SHA:0:7}.ipa"
+          final="out/BitChordN-${version}-${build}-${SHA:0:7}.ipa"
           mv "${ipa}" "${final}"
           echo "file=${final}" >> "${GITHUB_OUTPUT}"
           echo "tag=netease-${version}-${build}-${SHA:0:7}" >> "${GITHUB_OUTPUT}"
