@@ -50,7 +50,7 @@ public enum SourceKind: String, Codable, Hashable, Sendable, CaseIterable {
             return "A URL to a compatible module index. Modules are JS plugins that can search and "
                 + "stream from services like Tidal, Qobuz, Apple Music and more."
         case .jioSaavn:
-            return "Optional JioSaavn streams up to 320kbps AAC/MP4. Catalogue matching can select the wrong song."
+            return "Optional JioSaavn streams up to 320kbps AAC/MP4. Matches the song and its language, and has no answer when it isn't sure."
         case .youtube:
             return "The full catalogue, in AAC. Lossy — there is no lossless rendition to ask for."
         }

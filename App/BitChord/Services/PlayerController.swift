@@ -145,6 +145,10 @@ final class PlayerController {
     @ObservationIgnored var qualityUpgrades: QualityUpgradeController? {
         didSet { qualityUpgrades?.player = self }
     }
+    /// The source the listener picks for a song by hand ("Play from").
+    @ObservationIgnored var playFrom: PlayFrom? {
+        didSet { playFrom?.player = self }
+    }
     /// Automix's planner, for its analysis readout (``automixPair``).
     @ObservationIgnored weak var automix: AutomixTransitionPlanner?
     /// Listen Together's say over play and pause (``ListenTogetherSession``): true means the party
@@ -161,7 +165,9 @@ final class PlayerController {
 
     /// The resolved stream behind the current track: its source and declared format (stats for
     /// nerds), loudness. Nil until the stream resolves, and for files on the device.
-    private(set) var currentStream: ResolvedStream?
+    private(set) var currentStream: ResolvedStream? {
+        didSet { if let currentStream, let song = currentSong { playFrom?.noteServing(currentStream, song: song) } }
+    }
     /// The latest queue action's notice, for the toast above the mini player.
     var notice: QueueNotice?
     /// Latest removable queue edit snapshot surfaced in QueuePanel with an Undo button.
@@ -766,8 +772,10 @@ final class PlayerController {
     }
 
     /// Reverts the playing track to YouTube's own upload (pinned until "Upgrade quality").
-    func revertToOriginal() {
-        guard let song = currentSong, OriginalVersion.shared.revert(song) != nil else { return }
+    /// `evenIfPinned`: a pinned song that ended up on another copy is put back too.
+    func revertToOriginal(evenIfPinned: Bool = false) {
+        guard let song = currentSong else { return }
+        guard OriginalVersion.shared.revert(song) != nil || (evenIfPinned && OriginalVersion.shared.isPinned(song.videoId)) else { return }
         qualityUpgrades?.forget(song)
         // A new identity, so the engine opens YouTube's copy rather than reusing the asset it has.
         sources.setRendition("original", stream: nil, for: song)

@@ -469,7 +469,8 @@ final class AppModel {
             youTubeSearch: InnerTubeSongSearch(repository: repository),
             youTubeStreams: youTubeStreams
         ))
-        sourceResolver = SourceResolver(registry: sourceRegistry, directLookups: .shared, rateLimitMessage: { L10n.tr("track_audio_rate_limited") })
+        let sourcePicks = launch.integratesWithSystem && !launch.isUITest ? SourcePicks.shared : SourcePicks(defaults: nil)
+        sourceResolver = SourceResolver(registry: sourceRegistry, directLookups: .shared, picks: sourcePicks, rateLimitMessage: { L10n.tr("track_audio_rate_limited") })
 
         // Tests share no figures through the real defaults.
         let facts = StreamFactsBook(defaults: launch.integratesWithSystem ? .standard : nil)
@@ -619,6 +620,7 @@ final class AppModel {
         engine.transitionPlanner = automix
         player.automix = automix
         player.qualityUpgrades = qualityUpgrades
+        player.playFrom = PlayFrom(registry: sourceRegistry, resolver: sourceResolver, picks: sourcePicks, request: { ceiling.currentRequest })
         qualityUpgrades.follow(ceiling)
         let alignment = versionAlignment
         player.versionAligner = { source, target in await alignment.offset(from: source, to: target) }

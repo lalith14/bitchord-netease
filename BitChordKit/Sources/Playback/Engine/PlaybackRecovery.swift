@@ -205,8 +205,20 @@ struct RecoveryLedger {
     /// where a real fault in the file looks the same. A network error under any of them is
     /// ``isNetworkFault(_:)``'s.
     static func isSystemFault(_ error: Error?) -> Bool {
-        chain(of: error).contains { isAVFoundationError($0, in: systemFaults) }
+        chain(of: error).contains { isAVFoundationError($0, in: systemFaults) || isSessionFault($0) }
     }
+
+    /// Whether the phone's audio session refused, by the code under AVFoundation's catch-all `-11800`:
+    /// it had expired (`!ses`, met on opening the app after an update), wasn't active, or another app
+    /// held it. The file is fine.
+    static func isSessionFault(_ error: Error) -> Bool {
+        let error = error as NSError
+        return [NSOSStatusErrorDomain, "AVAudioSessionErrorDomain"].contains(error.domain) && sessionFaults.contains(error.code)
+    }
+
+    /// `AVAudioSession.ErrorCode`, by number, as the type exists only on iOS: expired session,
+    /// inactive, cannot interrupt others, insufficient priority, cannot start playing, Siri recording.
+    private static let sessionFaults: Set<Int> = [561_210_739, 560_030_580, 560_557_684, 561_017_449, 561_015_905, 1_936_290_409]
 
     /// `AVErrorMediaServicesWereReset`, by number: the name exists only on iOS and this builds for macOS too.
     private static let mediaServicesWereReset = -11819

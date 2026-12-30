@@ -203,8 +203,6 @@ struct SongActionsSheet: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @State private var pickingSleepTimer = false
-    @State private var viewingAudioQuality = false
     @State private var viewingSongInfo = false
     @State private var loader = SongActionsLoader()
 
@@ -243,23 +241,7 @@ struct SongActionsSheet: View {
 
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
-                if pickingSleepTimer {
-                    SleepTimerPicker(accent: ink, divider: dividerInk) {
-                        withAnimation(.snappy(duration: 0.24)) { pickingSleepTimer = false }
-                    }
-                    .padding(.vertical, 4)
-                } else if viewingAudioQuality, let specs = resolvedAudioSpecs {
-                    AudioQualityPanel(
-                        specs: specs,
-                        sourceLabel: audioSourceLabel,
-                        labelColor: labelInk,
-                        valueColor: ink,
-                        dividerColor: dividerInk
-                    ) {
-                        withAnimation(.snappy(duration: 0.24)) { viewingAudioQuality = false }
-                    }
-                    .padding(.vertical, 4)
-                } else if viewingSongInfo {
+                if viewingSongInfo {
                     SongInfoPanel(
                         song: song,
                         details: loader.mediaDetails,
@@ -291,9 +273,6 @@ struct SongActionsSheet: View {
         .task(id: song.videoId) {
             await loader.loadMediaDetailsIfNeeded(for: song, isOffline: isOffline, repository: model.repository)
         }
-        .task(id: song.videoId) {
-            await loader.refreshCacheStatus(for: song, isOffline: isOffline, audioCache: model.audioCache)
-        }
         .task(id: "\(song.videoId)|\(song.localPath ?? "")|\(song.downloadFormat ?? "")") {
             await loader.loadAudioQualityIfAvailable(for: song, downloadLibrary: model.downloadLibrary)
         }
@@ -310,33 +289,23 @@ struct SongActionsSheet: View {
     @ViewBuilder
     private func rows(ink: Color) -> some View {
         let canRate = store.service.isSignedIn && !isOffline
-        let shareURL = (!isOffline && !song.videoId.isEmpty) ? DetailText.shareURL(videoId: song.videoId) : nil
-        let hasQuickActions = canRate || shareURL != nil
-
-        let quality = PlayerQualityMenu.row(
-            for: song, openedFromPlayer: fromPlayer,
-            currentItem: player.currentSong.map {
-                PlayerQualityMenu.CurrentItem(mediaId: $0.videoId, playbackURI: player.currentPlaybackURI(for: $0))
-            },
-            hasUpgradeSources: PlayerQuality.hasUpgradeSources(app: model)
-        )
-        let offersVersion = fromPlayer && !player.isInParty && !isOffline
-        let hasVersionGroup = quality != nil || offersVersion
+        // A music video only: the way back to the song.
+        let offersSong = fromPlayer && song.isVideo && !player.isInParty && !isOffline
         let canAdd = canRate || LocalPlaylistStore.isDeviceSong(song)
-        let hasAccountGroup = canAdd || editablePlaylist != nil
+        let hasFirstGroup = offersSong || canAdd || editablePlaylist != nil
 
-        if hasQuickActions {
-            quickActionsHeader(canRate: canRate, shareURL: shareURL)
+        if offersSong {
+            FrostedMenuRow(symbol: AppSymbol.musicNote, label: L10n.convertToAudio) {
+                close()
+                Task { await player.switchVersion() }
+            }
         }
-
-        if hasVersionGroup {
-            if hasQuickActions { FrostedMenuGroupDivider() }
-            versionRows(quality: quality, offersVersion: offersVersion)
-        }
-
-        if hasAccountGroup {
-            if hasQuickActions || hasVersionGroup { FrostedMenuGroupDivider() }
-            if LocalPlaylistStore.isDeviceSong(song) { DeviceLikeRow(song: song) }
+        if hasFirstGroup {
+            if LocalPlaylistStore.isDeviceSong(song) {
+                DeviceLikeRow(song: song)
+            } else if canRate {
+                AccountLikeRow(song: song, store: store)
+            }
             if canAdd {
                 FrostedMenuRow(symbol: AppSymbol.playlistAdd, label: L10n.addToPlaylist, identifier: "songActions.addToPlaylist") {
                     model.router.present(.playlistPicker([song]))
@@ -357,13 +326,7 @@ struct SongActionsSheet: View {
             }
         }
 
-        if hasQuickActions || hasVersionGroup || hasAccountGroup {
-            FrostedMenuGroupDivider()
-        }
-        FrostedMenuRow(symbol: AppSymbol.radio, label: L10n.startRadio, identifier: "songActions.radio") {
-            close()
-            Task { await player.startRadio(from: song) }
-        }
+        if hasFirstGroup { FrostedMenuGroupDivider() }
         FrostedMenuRow(symbol: AppSymbol.playNext, label: L10n.playNext, identifier: "songActions.playNext") {
             close()
             player.playNext([song])
@@ -373,22 +336,6 @@ struct SongActionsSheet: View {
             player.addToQueue([song])
         }
         SongDownloadRow(song: song, isOffline: isOffline, accent: ink)
-        if loader.inCache {
-            FrostedMenuRow(symbol: "trash", label: "Remove from cache", identifier: "songActions.removeFromCache") {
-                close()
-                Task { await loader.removeFromCache(song: song, audioCache: model.audioCache, player: player) }
-            }
-        }
-        if let specs = resolvedAudioSpecs {
-            FrostedMenuRow(
-                symbol: specs.tier.symbol,
-                label: "Audio Quality",
-                value: specs.shortBadge ?? specs.tier.shortLabel,
-                identifier: "songActions.audioQuality"
-            ) {
-                withAnimation(.snappy(duration: 0.24)) { viewingAudioQuality = true }
-            }
-        }
 
         FrostedMenuGroupDivider()
         if let albumId {
@@ -434,88 +381,8 @@ struct SongActionsSheet: View {
 
         if fromPlayer {
             FrostedMenuGroupDivider()
-            SleepTimerMenuRow {
-                withAnimation(.snappy(duration: 0.24)) { pickingSleepTimer = true }
-            }
             FrostedMenuRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, identifier: "songActions.lyricsOffset") {
                 model.router.present(.lyricsOffset)
-            }
-            FrostedMenuRow(symbol: "ladybug", label: L10n.copyLog, identifier: "songActions.copyLog") {
-                SongMenuActions.copyLog(song: song, player: player)
-                close()
-            }
-        }
-    }
-
-    private func quickActionsHeader(canRate: Bool, shareURL: URL?) -> some View {
-        let status = player.likeStatus(of: song)
-        let liked = status == .like
-        let disliked = status == .dislike
-
-        return HStack(spacing: 4) {
-            if canRate {
-                Button {
-                    SongMenuActions.toggleLike(song: song, player: player, store: store)
-                } label: {
-                    FrostedMenuQuickTile(
-                        symbol: liked ? "star.fill" : "star",
-                        label: L10n.like,
-                        highlighted: liked
-                    )
-                }
-                .buttonStyle(FrostedMenuTileButtonStyle())
-                .accessibilityLabel(liked ? L10n.removeFromLiked : L10n.like)
-                .accessibilityIdentifier("songActions.like")
-
-                Button {
-                    SongMenuActions.toggleDislike(song: song, player: player, store: store)
-                } label: {
-                    FrostedMenuQuickTile(
-                        symbol: disliked ? "heart.slash.fill" : "heart.slash",
-                        label: L10n.dislike,
-                        highlighted: disliked
-                    )
-                }
-                .buttonStyle(FrostedMenuTileButtonStyle())
-                .accessibilityLabel(disliked ? L10n.undoDislike : L10n.dislike)
-                .accessibilityIdentifier("songActions.dislike")
-            }
-
-            if let shareURL {
-                ShareLink(item: shareURL, subject: Text(song.title)) {
-                    FrostedMenuQuickTile(symbol: AppSymbol.share, label: L10n.share, highlighted: false)
-                }
-                .buttonStyle(FrostedMenuTileButtonStyle())
-                .accessibilityIdentifier("songActions.share")
-            }
-        }
-        .frame(height: 64)
-        .padding(.horizontal, 10)
-    }
-
-    @ViewBuilder
-    private func versionRows(quality: PlayerQualityMenu.Row?, offersVersion: Bool) -> some View {
-        switch quality {
-        case .revertToOriginal:
-            FrostedMenuRow(symbol: "arrow.uturn.backward", label: L10n.revertToOriginal) {
-                player.revertToOriginal()
-                close()
-            }
-        case .upgradeQuality(let enabled):
-            FrostedMenuRow(symbol: "sparkles", label: L10n.upgradeQuality, enabled: enabled) {
-                player.upgradeQuality()
-                close()
-            }
-        case nil:
-            EmptyView()
-        }
-        if offersVersion {
-            FrostedMenuRow(
-                symbol: song.isVideo ? AppSymbol.musicNote : "video",
-                label: song.isVideo ? L10n.convertToAudio : L10n.convertToVideo
-            ) {
-                close()
-                Task { await player.switchVersion() }
             }
         }
     }
@@ -702,6 +569,22 @@ enum SongMenuActions {
         UIPasteboard.general.string = text
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
         player.notice = QueueNotice(message: L10n.logCopiedLineCount(lines), symbol: nil)
+    }
+}
+
+/// The account's like, in a song list's menu. The player has its star beside the title.
+struct AccountLikeRow: View {
+    let song: Song
+    let store: CollectionsStore
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        let liked = player.likeStatus(of: song) == .like
+        FrostedMenuRow(symbol: liked ? "star.fill" : "star",
+                       label: liked ? L10n.removeFromLiked : L10n.like,
+                       identifier: "songActions.like") {
+            SongMenuActions.toggleLike(song: song, player: player, store: store)
+        }
     }
 }
 

@@ -67,10 +67,17 @@ public final class SourceRegistry {
             after[index].enabled = true
             SourcesLog.i("JioSaavn was turned on, as the backup after the other sources")
         }
+        // Its place in the list became the listener's to set. It starts right after NetEase, once.
+        let placesBackup = environment.includesNetEase && !loaded.jioSaavnOrderV1
+        if placesBackup, let from = after.firstIndex(where: { $0.kind == .jioSaavn }) {
+            let config = after.remove(at: from)
+            after.insert(config, at: (after.firstIndex(where: \.isBuiltInNetEase) ?? -1) + 1)
+            SourcesLog.i("JioSaavn was put after NetEase in the source order: \(after.map(\.displayName).joined(separator: ", "))")
+        }
         publish(after, persist: false)
         // Written in one go with the marker: a process dying between recording the marker and the
         // disabled source would otherwise let the next launch silently restore the old on state.
-        if storeIsReadable, after != loaded.sources || !loaded.jioSaavnOptInV1 || turnsOnBackup {
+        if storeIsReadable, after != loaded.sources || !loaded.jioSaavnOptInV1 || turnsOnBackup || placesBackup {
             store?.save(.init(sources: after, jioSaavnOptInV1: true))
         }
     }
@@ -100,8 +107,19 @@ public final class SourceRegistry {
         let current = snapshot.value
         return Self.enabledConfigs(current.configs)
             .enumerated()
-            .sorted { $0.element.kind.rank != $1.element.kind.rank ? $0.element.kind.rank < $1.element.kind.rank : $0.offset < $1.offset }
+            .sorted {
+                let (a, b) = (rank($0.element.kind), rank($1.element.kind))
+                return a != b ? a < b : $0.offset < $1.offset
+            }
             .compactMap { current.instances[$0.element.id] }
+    }
+
+    /// ``SourceKind/rank``, except that BitChord N's JioSaavn stands wherever it was dragged.
+    public nonisolated func rank(_ kind: SourceKind) -> Int { isDraggable(kind) ? SourceKind.userAddedRank : kind.rank }
+
+    /// Whether the listener sets this kind's place in the order.
+    public nonisolated func isDraggable(_ kind: SourceKind) -> Bool {
+        kind.isUserAdded || (kind == .jioSaavn && environment.includesNetEase)
     }
 
     /// The common eligibility gate for playback and download walks.
@@ -220,7 +238,7 @@ public final class SourceRegistry {
     /// drift. Unknown ids are dropped and forgotten ones appended, so a list that moved under the
     /// drag reorders what it can; everything else keeps its place.
     public func reorderAddons(_ orderedIds: [String]) {
-        let addons = configs.filter { $0.kind.isUserAdded }
+        let addons = configs.filter { isDraggable($0.kind) }
         guard addons.count >= 2 else { return }
         let byId = Dictionary(addons.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var moved: [SourceConfig] = []
@@ -230,7 +248,8 @@ public final class SourceRegistry {
         let missed = addons.filter { config in !moved.contains { $0.id == config.id } }
         let reordered = moved + missed
         guard reordered.map(\.id) != addons.map(\.id) else { return }
-        publish(reordered + configs.filter { !$0.kind.isUserAdded })
+        SourcesLog.i("source order set by hand: \(reordered.map(\.displayName).joined(separator: ", "))")
+        publish(reordered + configs.filter { !isDraggable($0.kind) })
     }
 
     /// The URL as stored, not as typed: an addon's root and its `manifest.json` are one server.
@@ -455,11 +474,14 @@ public struct SourceConfigStore: Sendable {
         public var jioSaavnOptInV1: Bool
         /// The other way round, once, in BitChord N: JioSaavn on as its backup. Every save records it.
         public var jioSaavnBackupV1: Bool
+        /// Its place in the order given to the listener, once. Every save records it.
+        public var jioSaavnOrderV1: Bool
 
         public init(sources: [SourceConfig] = [], jioSaavnOptInV1: Bool = false) {
             self.sources = sources
             self.jioSaavnOptInV1 = jioSaavnOptInV1
             jioSaavnBackupV1 = jioSaavnOptInV1
+            jioSaavnOrderV1 = jioSaavnOptInV1
         }
 
         /// One entry at a time: an entry naming a kind this build no longer has must not take every
@@ -472,6 +494,7 @@ public struct SourceConfigStore: Sendable {
             sources = entries.compactMap(\.value)
             jioSaavnOptInV1 = c.lenientBool("jioSaavnOptInV1") ?? false
             jioSaavnBackupV1 = c.lenientBool("jioSaavnBackupV1") ?? false
+            jioSaavnOrderV1 = c.lenientBool("jioSaavnOrderV1") ?? false
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -479,6 +502,7 @@ public struct SourceConfigStore: Sendable {
             try c.encode(sources, forKey: AnyCodingKey("sources"))
             try c.encode(jioSaavnOptInV1, forKey: AnyCodingKey("jioSaavnOptInV1"))
             try c.encode(jioSaavnBackupV1, forKey: AnyCodingKey("jioSaavnBackupV1"))
+            try c.encode(jioSaavnOrderV1, forKey: AnyCodingKey("jioSaavnOrderV1"))
         }
     }
 

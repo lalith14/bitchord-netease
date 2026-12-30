@@ -479,6 +479,19 @@ final class PlaybackSourceFactory {
         upgradeSlotOrigins[key] = origin
     }
 
+    /// Drops every copy of `song` from a source above YouTube but the one playing, after the listener
+    /// moved it: `cachedCopy` plays whichever is whole on disk, whoever it came from.
+    func keepOnlyPlayingCopy(of song: Song) async {
+        readAheadStreams.forget(song.videoId)
+        guard let cache else { return }
+        let playing = playingCacheKey(for: song.videoId)
+        for copy in await cache.renditions(ofTrack: song.videoId) where copy.key != playing && (copy.key.isSubstitute || Self.isUpgradeCopy(copy.key)) {
+            await cache.discardRendition(copy.key)
+            upgradeSlotOrigins[copy.key] = nil
+            TrackLog.d(Self.logCategory, "dropped the copy of '\(song.title)' under \(copy.key): it was another source's", about: song.videoId)
+        }
+    }
+
     /// The upgrade slot this session filled from `stream`, if any: where a shelved copy's bytes
     /// already are, so proving it again reads them instead of fetching them into the other slot.
     func upgradeSlot(holding stream: ResolvedStream, for song: Song) -> AudioCacheKey? {

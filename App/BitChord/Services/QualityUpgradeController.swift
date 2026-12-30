@@ -767,6 +767,55 @@ final class QualityUpgradeController {
         }
     }
 
+    /// Puts the playing song onto `stream`, the copy from a source the listener picked, at the same
+    /// spot. As an upgrade's swap, less what is there to protect a copy nobody asked to leave: the
+    /// lengths aren't held against each other (the one playing may be the wrong one), and a copy that
+    /// isn't ready to cross over in time is cut over to.
+    func swapIn(_ stream: ResolvedStream, for song: Song) async -> PlayFrom.Outcome {
+        guard let player, isStillPlaying(song) else { return .movedOn }
+        forget(song)
+        guard roomToSwap(length: player.engine.duration) else { return .nextTime }
+        let sources = player.sources
+        let tag = Self.generation(playing: sources.playingCacheKey(for: song.videoId)?.rendition ?? sources.renditionTag(for: song)) == 2
+            ? "hifi-2" : "hifi"
+        let started = ContinuousClock.now
+        await sources.emptyUpgradeSlot(for: song, stream: stream, tag: tag)
+        let engine = player.engine
+        let length = engine.duration
+        // As long as an upgrade's opening gets, with all of a FLAC or an MP3 in that time if it comes.
+        let layout = await withDeadline(Self.proveTimeout) { @Sendable () async -> UpgradeWarm.Layout? in
+            await sources.warmUpgradeHead(for: song, stream: stream, tag: tag)
+        }
+        if let layout, !Task.isCancelled {
+            _ = await withDeadline(Self.proveTimeout) { @Sendable () async -> Bool? in
+                if layout.isWalkedFromTheStart, let cache = await sources.cache {
+                    let whole = await cache.contentLength(of: AudioCacheKey(trackID: song.videoId, rendition: tag))
+                    if whole > 0 { await sources.warmUpgradeRange(for: song, stream: stream, tag: tag, range: 0..<whole) }
+                } else {
+                    let position = await engine.livePosition
+                    await sources.warmUpgradeSwapPoint(for: song, stream: stream, tag: tag, layout: layout, position: position, duration: length)
+                }
+                return true
+            }
+        }
+        await waitOutCrossfade(for: song)
+        guard !Task.isCancelled else { return .movedOn }
+        guard isStillPlaying(song) else { return .movedOn }
+        guard !crossfadeReading().isRunning, roomToSwap(length: player.engine.duration) else { return .nextTime }
+        let previousTag = sources.renditionTag(for: song)
+        let previousStream = sources.forcedStream(for: song)
+        Self.log("play from: swapping to \(stream.format.summary) at \(String(format: "%.1f", player.engine.livePosition)) s, "
+            + "\(TrackLog.ms(since: started))ms after its copy was found", song)
+        player.reopenCurrent(onRendition: tag, stream: stream, ifNotReady: .cut)
+        guard await watch(song, previousSeconds: nil, trusted: true) != .disagreed else {
+            if isStillPlaying(song), !Task.isCancelled { player.reopenCurrent(onRendition: previousTag, stream: previousStream) }
+            return .didNotOpen
+        }
+        guard isStillPlaying(song) else { return .movedOn }
+        status = QualityUpgradeStatus(videoId: song.videoId, phase: .upgraded(from: nil, to: stream.format))
+        return .playing
+    }
+
     nonisolated private static func log(_ message: String, _ song: Song) {
         TrackLog.d("PlaybackPolicy", message, about: song.videoId)
     }

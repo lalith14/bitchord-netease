@@ -46,6 +46,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     @TaskLocal private static var throttledSources: OSAllocatedUnfairLock<Set<String>>?
     /// What the add-ons have just said they don't have, and what Muzo was asked to download again.
     private let missing = MissingSongs()
+    /// The sources picked by hand for single songs ("Play from").
+    private let picks: SourcePicks
     private let refetches: MuzoRefetch
     private let lookupsLock = NSLock()
     /// The ranked sources' lookups a YouTube win left running, by video id; see ``takeStillLooking(_:)``.
@@ -59,9 +61,11 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// outlives a launch; the default forgets with the resolver.
     public init(registry: SourceRegistry, directSourceWait: TimeInterval? = nil, aheadSourceWait: TimeInterval? = nil,
                 substituteTimeout: TimeInterval? = nil, directLookups: DirectLookups = DirectLookups(defaults: nil),
+                picks: SourcePicks = SourcePicks(defaults: nil),
                 rateLimitMessage: @escaping @Sendable () -> String = { "Audio unavailable. An addon is rate limiting requests. Try again later." }) {
         self.registry = registry
         self.directLookups = directLookups
+        self.picks = picks
         self.rateLimitMessage = rateLimitMessage
         self.directSourceWait = directSourceWait ?? Self.directSourceWait
         self.aheadSourceWait = aheadSourceWait ?? Self.aheadSourceWait
@@ -84,6 +88,17 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         lookupsLock.withLock {
             let count = (soundsOnTheirWay[videoId] ?? 0) + change
             soundsOnTheirWay[videoId] = count > 0 ? count : nil
+        }
+    }
+
+    /// A source kept quiet for all of ``inOrderPatience`` and the next has only just been asked: YouTube,
+    /// due at the same moment, waits for its answer (JioSaavn's took 0.5 to 2.4 s), or the turn it was
+    /// given would be for nothing.
+    private func holdYouTube(for videoId: String?) {
+        countSoundOnItsWay(videoId, by: 1)
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.nextSourceHold)
+            self?.countSoundOnItsWay(videoId, by: -1)
         }
     }
 
@@ -308,7 +323,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         // up still marks YouTube's copy for the upgrade.
         let holdCap = ahead ? self.aheadSourceWait : self.directSourceWait
         let sourcesTimeout = ahead ? self.aheadSourceWait + (self.substituteTimeout - self.directSourceWait) : self.substituteTimeout
-        let wait = StartWait(since: started, base: .seconds(self.directSourceWait))
+        let wait = StartWait(since: started, base: .seconds(self.directSourceWait + (inOrder ? Self.youTubeAfterTurn : 0)))
         let youTubeReady = StartWait.youTubeReady ?? { true }
         // The sources' lookup runs outside the race, so a YouTube win can hand it, still running, to
         // the second look (Android `DirectSourceGate.startedOnYouTube`) instead of cancelling it.
@@ -499,7 +514,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                     }
                     upgraded = proved.stream
                 }
-                if upgraded.format.isHiRes || upgraded.format.isDolbyAtmos {
+                if inOrder || upgraded.format.isHiRes || upgraded.format.isDolbyAtmos {
                     SourcesLog.d("lossless upgrade: '\(target.title)' served by \(source.displayName)")
                     return upgraded
                 }
@@ -546,7 +561,16 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         guard target.title.nonBlank != nil, !target.isVideo else { return nil }
         let active = registry.activeForPlayback(request)
         guard let youtube = active.first(where: { $0.kind == .youtube }) else { return nil }
-        guard let (source, stream) = try await bestAcross(Self.rankedAbove(youtube.configId, active), target, request.tier, provesFirstBytes: true) else {
+        var ranked = Self.rankedAbove(youtube.configId, active)
+        if let picked = pickedSource(for: target, among: ranked) {
+            if let (source, stream) = try await bestAcross([picked], target, request.tier, provesFirstBytes: true) {
+                SourcesLog.d("play from: '\(target.title)' plays from \(source.displayName), picked for this song, at \(stream.format.summary)")
+                return stream
+            }
+            SourcesLog.d("play from: \(picked.displayName), picked for '\(target.title)', has no copy of it now; asking the others in order")
+            ranked.removeAll { $0 === picked }
+        }
+        guard let (source, stream) = try await bestAcross(ranked, target, request.tier, provesFirstBytes: true) else {
             return nil
         }
         SourcesLog.d("substituted: '\(target.title)' served by \(source.displayName) over YouTube at \(stream.format.summary)"
@@ -579,8 +603,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         guard let youtube = active.first(where: { $0.kind == .youtube }) else { return nil }
         let ranked = Self.rankedAbove(youtube.configId, active)
         let quick = ranked.filter { $0.kind.worthPrefetching }
-        // BitChord N asks JioSaavn last: got ready ahead, its 320 would play before NetEase was asked.
-        if environment.includesNetEase, quick.count < ranked.count { return nil }
+        // In order, a quick source below another would play its 320 before the first was asked.
+        if inOrder, pickedSource(for: target, among: ranked) != nil || ranked.first?.kind.worthPrefetching != true { return nil }
         guard !quick.isEmpty, let (source, stream) = try await bestAcross(quick, target, request.tier) else { return nil }
         SourcesLog.d("warmed: '\(target.title)' from \(source.displayName) at \(stream.format.summary)")
         return stream
@@ -603,7 +627,26 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         guard target.title.nonBlank != nil, target.durationSec != nil, !target.isVideo else { return nil }
         let active = registry.activeForPlayback(request)
         guard let youtube = active.first(where: { $0.kind == .youtube }) else { return nil }
-        let candidates = Self.rankedAbove(youtube.configId, active).filter { $0.configId != servedBy }
+        var candidates = Self.rankedAbove(youtube.configId, active).filter { $0.configId != servedBy }
+        if inOrder {
+            if let id = target.youTubeId, picks.pick(for: id) != nil {
+                SourcesLog.d("in order: no better copy looked for of '\(target.title)': its source was picked by hand")
+                return nil
+            }
+            // Played off the disk, it says how it sounds but not whose it is.
+            if servedBy == nil, let playing, playing.isLossless == true || (playing.kbps ?? 0) >= Self.enoughKbpsMeasured {
+                SourcesLog.d("in order: no better copy looked for of '\(target.title)': \(playing.summary) is good enough")
+                return nil
+            }
+            // Only those the listener put above the one playing. The ones below weren't needed.
+            let ranked = Self.rankedAbove(youtube.configId, active)
+            if let servedBy, let index = ranked.firstIndex(where: { $0.configId == servedBy }) {
+                candidates = Array(ranked.prefix(index))
+                SourcesLog.d("in order: a better copy of '\(target.title)' is only looked for above \(ranked[index].displayName): "
+                    + (candidates.isEmpty ? "nothing is" : candidates.map(\.displayName).joined(separator: ", ")))
+                guard !candidates.isEmpty else { return nil }
+            }
+        }
         guard let (source, chosen) = try await bestAcross(
             candidates, target, request.tier,
             waitForAll: true, strictLength: true, requireSharedArtist: true, provesFirstBytes: true,
@@ -650,6 +693,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         let ranked = Self.rankedAbove(youtubeId, active)
         guard !ranked.isEmpty else { return nil }
         let strictLength = target.durationSec != nil
+        if inOrder { return try await downloadInOrder(ranked, target, request.tier, strictLength: strictLength) }
         let bitExact = wantsLossless ? ranked.filter { $0.kind.canServeLossless } : []
         let elsewhere = ranked.filter { source in !bitExact.contains { $0 === source } }
 
@@ -704,6 +748,80 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         return chosen
     }
 
+    /// A download asks the sources as playback does: in the listener's order (the one picked for the
+    /// song first), stopping at the first that has it lossless or at 320.
+    private func downloadInOrder(_ ranked: [MusicSource], _ target: TrackMatcher.Target, _ tier: StreamRequest.Tier,
+                                 strictLength: Bool) async throws -> ResolvedStream? {
+        let wantsLossless = tier == .lossless
+        var order = ranked
+        if let picked = pickedSource(for: target, among: ranked) { order = [picked] + ranked.filter { $0 !== picked } }
+        guard let (source, stream) = try await bestAcross(
+            order, target, tier, strictLength: strictLength, provesFirstBytes: true, turnPatience: Self.downloadTurnPatience,
+            accept: { source, stream in
+                let ok = wantsLossless || stream.format.isLossless != true
+                if !ok { SourcesLog.d("\(source.displayName) offered \(stream.format.summary); more than this download asked for") }
+                return ok
+            }
+        ) else { return nil }
+        guard Self.beatsYouTubeAac(stream.format) else {
+            SourcesLog.d("best offered for '\(target.title)' is \(source.displayName)'s \(stream.format.summary); taking YouTube's AAC over that")
+            return nil
+        }
+        SourcesLog.d("in order: '\(target.title)' downloads from \(source.displayName) at \(stream.format.summary)")
+        return stream
+    }
+
+    // MARK: In order
+
+    /// BitChord N follows the listener's order strictly: the next source is asked only when the one
+    /// before it doesn't have the song or doesn't answer, and lossless or 320 ends the search.
+    private var inOrder: Bool { environment.includesNetEase }
+
+    /// What is good enough to stop at.
+    static func isEnough(_ format: StreamFormat) -> Bool {
+        format.isLossless == true || format.isDolbyAtmos || format.kbps.map { $0 >= enoughKbps } ?? true
+    }
+
+    private func pickedSource(for target: TrackMatcher.Target, among ranked: [MusicSource]) -> MusicSource? {
+        guard let id = target.youTubeId, let pick = picks.pick(for: id) else { return nil }
+        return ranked.first { $0.configId == pick.configId }
+    }
+
+    /// What asking one source for a song came to.
+    public enum PickedCopy: Sendable {
+        case found(ResolvedStream)
+        case doesNotHaveIt
+        case noAnswer
+    }
+
+    /// One source's copy of the song playing, for "Play from": that source alone, whatever its place
+    /// in the order, and only a copy whose server sends it.
+    public func copy(of target: TrackMatcher.Target, from configId: String, request: StreamRequest) async -> PickedCopy {
+        guard let source = registry.activeForPlayback(request).first(where: { $0.configId == configId }) else { return .noAnswer }
+        // Asked by hand, so one resting after a failure gets another go, and an old "no" isn't believed.
+        source.forgetTrouble()
+        missing.clear()
+        let asked = ContinuousClock.now
+        let askedAt = Date()
+        do {
+            if let (_, stream) = try await bestAcross([source], target, request.tier, provesFirstBytes: true) {
+                SourcesLog.d("play from: \(source.displayName) has '\(target.title)' at \(stream.format.summary), in \(TrackLog.ms(since: asked))ms")
+                return .found(stream)
+            }
+        } catch {
+            return .noAnswer
+        }
+        let failed = source.lastFailure.map { $0 >= askedAt } ?? false
+        SourcesLog.d("play from: \(source.displayName) " + (failed ? "couldn't answer for" : "doesn't have") + " '\(target.title)', "
+            + "in \(TrackLog.ms(since: asked))ms")
+        return failed ? .noAnswer : .doesNotHaveIt
+    }
+
+    /// The copy the listener's own order gives, for "Use my order"; nil when none above YouTube has one.
+    public func copyInOrder(of target: TrackMatcher.Target, request: StreamRequest) async -> ResolvedStream? {
+        try? await substituteForYouTube(target, request: request)
+    }
+
     /// Whether anything outranks YouTube right now — answerable from the source list alone, which
     /// lets the cache and read-ahead decide how to treat a YouTube id before asking anyone.
     public func canSubstituteForYouTube(_ request: StreamRequest) -> Bool {
@@ -736,6 +854,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         requireSharedArtist: Bool = false,
         provesFirstBytes: Bool = false,
         patience: TimeInterval? = nil,
+        turnPatience: TimeInterval? = nil,
         firstBytesTimeout: TimeInterval = SourceResolver.firstBytesTimeout,
         accept: @escaping @Sendable (MusicSource, ResolvedStream) -> Bool = { _, _ in true }
     ) async throws -> (MusicSource, ResolvedStream)? {
@@ -744,6 +863,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         if Self.askOneAtATime {
             return try await bestInTurn(sources, target, tier, strictLength: strictLength,
                                         requireSharedArtist: requireSharedArtist, provesFirstBytes: provesFirstBytes,
+                                        turnPatience: turnPatience ?? (inOrder ? Self.inOrderPatience : Self.turnPatience),
                                         firstBytesTimeout: firstBytesTimeout, atmos: atmos, accept: accept)
         }
         enum Event: Sendable {
@@ -831,6 +951,21 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// answers slowly still counts if it finishes first; it just can't hold up the rest.
     static let turnPatience: TimeInterval = 2
 
+    /// The same when the order is followed strictly (``inOrder``). NetEase answers in 3 s as a rule and
+    /// took 5.6 at the longest in 63 songs; asked alongside it after 2, the next source spent its daily
+    /// limit on songs it wasn't needed for. YouTube starts the song at ``directSourceWait``, the same 6 s.
+    static let inOrderPatience: TimeInterval = 6
+    /// See ``holdYouTube(for:)``.
+    static let nextSourceHold: Duration = .seconds(3)
+    /// YouTube's turn comes this much after ``inOrderPatience``, for the next source to be asked first.
+    static let youTubeAfterTurn: TimeInterval = 0.4
+    /// Nobody is waiting to hear a download.
+    static let downloadTurnPatience: TimeInterval = 30
+    /// Lossless isn't needed over this.
+    static let enoughKbps = 320
+    /// The same as a decoder measures it, which can come out a little under.
+    static let enoughKbpsMeasured = 300
+
     /// How much longer a source that has given its link gets to send sound, before a backup copy of
     /// the same add-on is asked as well.
     static let soundPatience: TimeInterval = 4
@@ -869,6 +1004,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         strictLength: Bool,
         requireSharedArtist: Bool,
         provesFirstBytes: Bool,
+        turnPatience: TimeInterval,
         firstBytesTimeout: TimeInterval,
         atmos: Bool,
         accept: @escaping @Sendable (MusicSource, ResolvedStream) -> Bool
@@ -894,18 +1030,15 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             // The sources that have given a link they are still to send sound from.
             let linkGiven = SourceMarks()
             var givenLonger = Set<Int>()
-            // BitChord N's JioSaavn is a backup: 320 kbps, and quick enough to beat a lossless copy
-            // that is only a moment away. It is asked once everything before it has answered.
-            let backups = environment.includesNetEase ? Set(sources.indices.filter { sources[$0].kind == .jioSaavn }) : []
-            // Whether a source before it couldn't answer, rather than not having the song.
+            // In order: the best copy below ``enoughKbps`` so far, kept while the next source is asked.
+            var floor: (source: MusicSource, stream: ResolvedStream)?
+            // Whether a source couldn't answer, rather than not having the song.
             var someCouldNotSay = false
 
             /// Starts the next source worth asking; false when none is left. Copies of the add-on
             /// `held` are left waiting.
             func askNext(_ group: inout ThrowingTaskGroup<TurnEvent, Error>, besides held: String? = nil) -> Bool {
-                while let position = waiting.firstIndex(where: {
-                    (held == nil || Self.sameAddOnKey(sources[$0]) != held) && (running.isEmpty || !backups.contains($0))
-                }) {
+                while let position = waiting.firstIndex(where: { held == nil || Self.sameAddOnKey(sources[$0]) != held }) {
                     let index = waiting.remove(at: position)
                     let source = sources[index]
                     if hadNothing.contains(Self.sameAddOnKey(source)) {
@@ -970,7 +1103,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                         }
                     }
                     group.addTask {
-                        try? await Task.sleep(nanoseconds: UInt64(Self.turnPatience * 1_000_000_000))
+                        try? await Task.sleep(nanoseconds: UInt64(turnPatience * 1_000_000_000))
                         return .slow(index: index)
                     }
                     return true
@@ -982,12 +1115,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             while let event = try await group.next() {
                 switch event {
                 case .slow(let index):
-                    guard running.contains(index), !waiting.isEmpty else { continue }
-                    guard let next = waiting.first(where: { !backups.contains($0) }) else {
-                        SourcesLog.d("\(sources[index].displayName) hasn't answered '\(target.title)' in \(Int(Self.turnPatience)) s; "
-                            + "JioSaavn is the backup and waits for its answer")
-                        continue
-                    }
+                    guard running.contains(index), let next = waiting.first else { continue }
                     if !linkGiven.contains(index), let youTubeId = target.youTubeId,
                        missing.minutesAgo(Self.missingKey(sources[index], youTubeId, tier)) != nil {
                         let key = Self.sameAddOnKey(sources[index])
@@ -1009,18 +1137,24 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                         continue
                     }
                     SourcesLog.d("\(sources[index].displayName) hasn't answered '\(target.title)' in "
-                        + "\(Int(Self.turnPatience)) s; asking the next source alongside it")
-                    _ = askNext(&group)
+                        + "\(Int(turnPatience)) s; asking the next source alongside it")
+                    if askNext(&group), inOrder { holdYouTube(for: target.youTubeId) }
                 case .answer(let index, let stream, let failed):
                     running.remove(index)
                     let source = sources[index]
                     if var stream {
-                        if backups.contains(index) {
-                            // The others have just said they don't have it. Marked as less than was
-                            // asked for, it would send them the same question again while it plays.
-                            if !someCouldNotSay { stream.belowRequest = false }
-                            SourcesLog.d("backup: '\(target.title)' plays from JioSaavn, as "
-                                + (someCouldNotSay ? "not every source before it could answer" : "no source before it has the song"))
+                        if inOrder {
+                            if !Self.isEnough(stream.format) {
+                                if floor == nil || Self.isBetter(stream.format, than: floor?.stream.format) { floor = (source, stream) }
+                                if askNext(&group) || !running.isEmpty {
+                                    SourcesLog.d("in order: \(source.displayName) has '\(target.title)' only at \(stream.format.summary); "
+                                        + "seeing whether the next has it better")
+                                    continue
+                                }
+                                return floor.map { ($0.source, $0.stream) }
+                            }
+                            // Good enough, and everyone above has answered: nobody is asked again while it plays.
+                            if !someCouldNotSay, running.isEmpty { stream.belowRequest = false }
                         }
                         let unasked = waiting.count
                         SourcesLog.d("\(source.displayName) had '\(target.title)'"
@@ -1031,6 +1165,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                     }
                     if failed { someCouldNotSay = true } else { hadNothing.insert(Self.sameAddOnKey(source)) }
                     if !askNext(&group), running.isEmpty {
+                        if let floor { return (floor.source, floor.stream) }
                         SourcesLog.d("no source left to ask for '\(target.title)', known after \(TrackLog.ms(since: started))ms")
                         return nil
                     }
@@ -1074,6 +1209,15 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 try await source.search(query, limit: Self.matchCandidates, waitForAll: waitForAll, tier: tier, target: target)
             }) else { return nil }
             var matches = TrackMatcher.ranked(candidates, target)
+            if inOrder, source.kind != .youtube {
+                // The matcher takes anybody's recording of the right length when no row names the
+                // artist: a "Gimme More (Slowed)" by someone else played for Lory's.
+                let theirs = matches.filter { TrackMatcher.creditsAgree(target.artist, $0.artist) }
+                if let other = matches.first, theirs.isEmpty {
+                    SourcesLog.d("\(source.displayName) has '\(other.title)' only by '\(other.artist)', not '\(target.artist)'; not used")
+                }
+                matches = theirs
+            }
             if requireSharedArtist {
                 matches = matches.filter { TrackMatcher.sharesArtist(target.artist, $0.artist) }
             }
@@ -1230,8 +1374,13 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 SourcesLog.d("\(source.displayName) matched \(row) → \(served.summary)")
                 return stream
             }
-            SourcesLog.d("\(source.displayName) offered \(served.summary) for \(row); looking further")
             stream.belowRequest = true
+            // JioSaavn never has it lossless, so its other copies of the song aren't opened to see.
+            if inOrder, source.kind == .jioSaavn, Self.isEnough(served) {
+                SourcesLog.d("\(source.displayName) matched \(row) → \(served.summary), taken at once")
+                return stream
+            }
+            SourcesLog.d("\(source.displayName) offered \(served.summary) for \(row); looking further")
             if settleFor == nil || Self.isBetter(stream.format, than: settleFor!.format) { settleFor = stream }
         }
         return settleFor

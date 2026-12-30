@@ -101,6 +101,10 @@ extension AudioPlayerEngine {
             // Read now, not after the delay: it describes this failure.
             let networkFault = RecoveryLedger.isNetworkFault(error)
             let reason: RecoveryReason = RecoveryLedger.isSystemFault(error) ? .systemFault : .retry(attempt: attempt, networkFault: networkFault)
+            if case .systemFault = reason {
+                PlaybackLog.debug("\(item.id): the phone's sound failed, not the file (\(Self.describe(error))); the same copy is kept and opened again",
+                                  about: item.trackID)
+            }
             Task { [weak self] in
                 // Long enough for the failed source to let go of its cache entry.
                 try? await Task.sleep(for: .seconds(RecoveryLedger.recoveryDelay))

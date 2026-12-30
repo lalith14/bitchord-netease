@@ -85,9 +85,9 @@ struct SourcesList: View {
                 // this screen is for.
                 ForEach(Array(addons.enumerated()), id: \.element.id) { index, config in
                     row(config, position: index + 1, ceiling: ceiling)
-                        .deleteDisabled(config.isBuiltInNetEase)
+                        .deleteDisabled(!SourcesModel.isRemovable(config))
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            if !config.isBuiltInNetEase {
+                            if SourcesModel.isRemovable(config) {
                                 Button(role: .destructive) {
                                     Haptics.shared.play(.toggleOff)
                                     model.removeAddon(config)
@@ -111,7 +111,7 @@ struct SourcesList: View {
                                     Label("Edit", systemImage: "pencil")
                                 }
                             }
-                            if !config.isBuiltInNetEase {
+                            if SourcesModel.isRemovable(config) {
                                 Button(role: .destructive) {
                                     Haptics.shared.play(.toggleOff)
                                     model.removeAddon(config)

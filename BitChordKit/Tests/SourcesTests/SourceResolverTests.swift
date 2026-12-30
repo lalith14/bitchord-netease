@@ -193,20 +193,21 @@ final class SourceResolverTests: XCTestCase {
                           aheadSourceWait: TimeInterval = SourceResolver.aheadSourceWait,
                           substituteTimeout: TimeInterval = SourceResolver.substituteTimeout,
                           directLookups: DirectLookups = DirectLookups(defaults: nil),
-                          jioSaavnIsBackup: Bool = false) -> (SourceResolver, SourceRegistry) {
+                          picks: SourcePicks = SourcePicks(defaults: nil),
+                          inOrder: Bool = false) -> (SourceResolver, SourceRegistry) {
         var environment = SourceEnvironment(
             session: media.makeSession(),
             deviceCodecs: .fixed(true),
             dolbyAtmosEnabled: { atmos },
             youTubeStreams: youTube
         )
-        environment.includesNetEase = jioSaavnIsBackup
+        environment.includesNetEase = inOrder
         let byId = Dictionary(uniqueKeysWithValues: sources.map { ($0.configId, $0) })
         let registry = SourceRegistry(store: nil, environment: environment, factory: { config, _ in
             byId[config.id] ?? FakeSource(config.id, after: 0, format: nil, kind: config.kind)
         })
         return (SourceResolver(registry: registry, directSourceWait: directSourceWait, aheadSourceWait: aheadSourceWait,
-                               substituteTimeout: substituteTimeout, directLookups: directLookups), registry)
+                               substituteTimeout: substituteTimeout, directLookups: directLookups, picks: picks), registry)
     }
 
     @MainActor
@@ -236,7 +237,7 @@ final class SourceResolverTests: XCTestCase {
         XCTAssertTrue(slow.asked)
     }
 
-    // MARK: JioSaavn as BitChord N's backup
+    // MARK: BitChord N's strict order
 
     /// Past the time another source would be asked alongside, JioSaavn still waits: its 320 would
     /// beat a lossless copy that was only slow.
@@ -244,23 +245,116 @@ final class SourceResolverTests: XCTestCase {
     func testTheBackupWaitsForASlowLosslessSource() async throws {
         let slow = FakeSource("NetEase", after: 2_400, format: StreamFormat(codec: "flac"), kind: .addon)
         let backup = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
-        let (resolver, _) = resolver(jioSaavnIsBackup: true)
+        let (resolver, _) = resolver(inOrder: true)
         let found = try await resolver.bestAcross([slow, backup], raceTarget(), .lossless)
         XCTAssertEqual(found?.0.displayName, "NetEase")
         XCTAssertFalse(backup.asked)
     }
 
-    /// Two add-ons, one slow: the quick one's "no" isn't the backup's turn yet.
+    /// The dragged order is the order asked: JioSaavn second is asked before Muzo, which stays unasked.
     @MainActor
-    func testTheBackupWaitsForEverySourceBeforeIt() async throws {
-        let slow = FakeSource("NetEase", after: 2_600, format: StreamFormat(codec: "flac"), kind: .addon)
-        let empty = FakeSource("Muzo", after: 5, format: nil, kind: .addon)
-        let backup = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
-        let (resolver, _) = resolver(jioSaavnIsBackup: true)
-        let found = try await resolver.bestAcross([slow, empty, backup], raceTarget(), .lossless)
-        XCTAssertEqual(found?.0.displayName, "NetEase")
-        XCTAssertTrue(empty.asked)
-        XCTAssertFalse(backup.asked)
+    func testTheNextSourceIsAskedOnlyWhenTheOneBeforeSaysNo() async throws {
+        let empty = FakeSource("NetEase", after: 5, format: nil, kind: .addon)
+        let jio = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
+        let muzo = FakeSource("Muzo", after: 5, format: StreamFormat(codec: "flac"), kind: .addon)
+        let (resolver, _) = resolver(inOrder: true)
+        let found = try await resolver.bestAcross([empty, jio, muzo], raceTarget(), .lossless)
+        XCTAssertEqual(found?.0.displayName, "JioSaavn")
+        XCTAssertFalse(muzo.asked, "320 is good enough: the source after it isn't asked")
+    }
+
+    /// A 320 from the first source ends it; anything less has the next one asked, and is kept if
+    /// nobody has it better.
+    @MainActor
+    func test320IsEnoughAndLessIsKeptWhileTheNextIsAsked() async throws {
+        let mp3 = FakeSource("NetEase", after: 5, format: StreamFormat(codec: "mp3", kbps: 320), kind: .addon)
+        let jio = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
+        let (resolver, _) = resolver(inOrder: true)
+        let first = try await resolver.bestAcross([mp3, jio], raceTarget(), .lossless)
+        XCTAssertEqual(first?.0.displayName, "NetEase")
+        XCTAssertEqual(first?.1.belowRequest, false)
+        XCTAssertFalse(jio.asked)
+
+        let thin = FakeSource("NetEase", after: 5, format: StreamFormat(codec: "mp3", kbps: 128), kind: .addon)
+        let better = try await resolver.bestAcross([thin, jio], raceTarget(), .lossless)
+        XCTAssertEqual(better?.0.displayName, "JioSaavn")
+
+        let nobody = FakeSource("JioSaavn", after: 5, format: nil)
+        let kept = try await resolver.bestAcross([thin, nobody], raceTarget(), .lossless)
+        XCTAssertEqual(kept?.0.displayName, "NetEase")
+    }
+
+    /// While a song plays, only the sources above it may be asked for a better copy: the ones below
+    /// weren't needed, and Muzo counts every question.
+    @MainActor
+    func testNobodyBelowTheOnePlayingIsAskedForABetterCopy() async throws {
+        let jio = FakeSource("first", after: 5, format: StreamFormat(codec: "mp3", kbps: 320), kind: .addon)
+        let muzo = FakeSource("muzo", after: 5, format: StreamFormat(codec: "flac"), kind: .addon)
+        let (resolver, registry) = resolver([jio, muzo], inOrder: true)
+        seed(registry, [jio, muzo])
+        let playing = StreamFormat(codec: "mp3", kbps: 320)
+        let below = try await resolver.upgradeFor(raceTarget(), playing: playing, servedBy: "first", request: .playback(.lossless))
+        XCTAssertNil(below)
+        let offTheDisk = try await resolver.upgradeFor(raceTarget(), playing: playing, request: .playback(.lossless))
+        XCTAssertNil(offTheDisk)
+        XCTAssertFalse(muzo.asked)
+    }
+
+    /// "Play from": the source picked for a song is asked first for it, and only for it.
+    @MainActor
+    func testAPickedSourceIsAskedFirstForItsSongAlone() async throws {
+        let first = FakeSource("first", after: 5, format: StreamFormat(codec: "flac"), kind: .addon)
+        let second = FakeSource("second", after: 5, format: StreamFormat(codec: "flac"), kind: .addon)
+        let picks = SourcePicks(defaults: nil)
+        let (resolver, registry) = resolver([first, second], picks: picks, inOrder: true)
+        seed(registry, [first, second])
+        let song = TrackMatcher.Target(raceTitle, raceArtist, durationSec: 120, youTubeId: "abcdefghijk")
+        let other = TrackMatcher.Target(raceTitle, raceArtist, durationSec: 120, youTubeId: "lmnopqrstuv")
+        picks.setPick(SourcePicks.Entry(configId: "second"), for: "abcdefghijk")
+        let picked = try await resolver.substituteForYouTube(song, request: .playback(.lossless))
+        XCTAssertEqual(picked?.sourceConfigId, "second")
+        XCTAssertFalse(first.asked)
+        let usual = try await resolver.substituteForYouTube(other, request: .playback(.lossless))
+        XCTAssertEqual(usual?.sourceConfigId, "first")
+        picks.setPick(nil, for: "abcdefghijk")
+        let undone = try await resolver.substituteForYouTube(song, request: .playback(.lossless))
+        XCTAssertEqual(undone?.sourceConfigId, "first")
+    }
+
+    @MainActor
+    func testAskingOneSourceSaysWhetherItLacksTheSongOrCouldNotAnswer() async throws {
+        let has = FakeSource("has", after: 5, format: StreamFormat(codec: "flac"), kind: .addon)
+        let lacks = FakeSource("lacks", after: 5, format: nil, kind: .addon)
+        let down = FakeSource("down", after: 5, format: nil, kind: .addon)
+        down.fails = true
+        let (resolver, registry) = resolver([has, lacks, down], inOrder: true)
+        seed(registry, [has, lacks, down])
+        guard case .found(let stream) = await resolver.copy(of: raceTarget(), from: "has", request: .playback(.lossless)) else { return XCTFail("not found") }
+        XCTAssertEqual(stream.sourceConfigId, "has")
+        guard case .doesNotHaveIt = await resolver.copy(of: raceTarget(), from: "lacks", request: .playback(.lossless)) else { return XCTFail("lacks") }
+        guard case .noAnswer = await resolver.copy(of: raceTarget(), from: "down", request: .playback(.lossless)) else { return XCTFail("down") }
+    }
+
+    /// Somebody else's recording of the same length isn't the song ("Gimme More (Slowed)").
+    @MainActor
+    func testAnotherArtistsRecordingOfTheSameLengthIsNotUsed() async throws {
+        let rows = [Song(videoId: "x-1", title: "Gimme More (Slowed)", artist: "Bitis", durationText: "2:00")]
+        let source = FakeSource("NetEase", after: 5, format: StreamFormat(codec: "flac"), kind: .addon, candidates: rows)
+        let (resolver, _) = resolver(inOrder: true)
+        let target = TrackMatcher.Target("Gimme More (Slowed)", "Lory", durationSec: 120)
+        let found = try await resolver.bestAcross([source], target, .lossless)
+        XCTAssertNil(found)
+    }
+
+    @MainActor
+    func testADownloadStopsAtTheFirstSourceThatHasTheSong() async throws {
+        let first = FakeSource("first", after: 5, format: StreamFormat(codec: "flac"), kind: .addon)
+        let muzo = FakeSource("muzo", after: 5, format: StreamFormat(codec: "flac", sampleRateHz: 96_000, bitDepth: 24), kind: .addon)
+        let (resolver, registry) = resolver([first, muzo], inOrder: true)
+        seed(registry, [first, muzo])
+        let stream = try await resolver.forDownload(raceTarget(), request: .download(.lossless))
+        XCTAssertEqual(stream?.sourceConfigId, "first")
+        XCTAssertFalse(muzo.asked)
     }
 
     /// Everyone has said no, so nobody is asked again for something better while it plays: that
@@ -270,7 +364,7 @@ final class SourceResolverTests: XCTestCase {
         let empty = FakeSource("NetEase", after: 5, format: nil, kind: .addon)
         let alsoEmpty = FakeSource("Muzo", after: 5, format: nil, kind: .addon)
         let backup = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
-        let (resolver, _) = resolver(jioSaavnIsBackup: true)
+        let (resolver, _) = resolver(inOrder: true)
         let found = try await resolver.bestAcross([empty, alsoEmpty, backup], raceTarget(), .lossless)
         XCTAssertEqual(found?.0.displayName, "JioSaavn")
         XCTAssertEqual(found?.1.belowRequest, false)
@@ -282,7 +376,7 @@ final class SourceResolverTests: XCTestCase {
         let down = FakeSource("NetEase", after: 5, format: nil, kind: .addon)
         down.fails = true
         let backup = FakeSource("JioSaavn", after: 5, format: StreamFormat(codec: "mp4", kbps: 320))
-        let (resolver, _) = resolver(jioSaavnIsBackup: true)
+        let (resolver, _) = resolver(inOrder: true)
         let found = try await resolver.bestAcross([down, backup], raceTarget(), .lossless)
         XCTAssertEqual(found?.0.displayName, "JioSaavn")
         XCTAssertEqual(found?.1.belowRequest, true)

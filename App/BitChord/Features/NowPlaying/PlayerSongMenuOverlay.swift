@@ -201,13 +201,15 @@ private struct PlayerSongMenuOverlay: View {
     let onRequestDismiss: (_ immediately: Bool, _ completion: (() -> Void)?) -> Void
 
     private enum SubPanel: Equatable {
-        case main, sleepTimer, playbackSpeed, songInfo, audioQuality
+        case main, playbackSpeed, songInfo
     }
 
     @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
     @State private var loader = SongActionsLoader()
     @State private var subPanel: SubPanel = .main
+    /// Whether the sources are dropped down under "Play from".
+    @State private var showsSources = false
     @State private var overlayGlobalOrigin: CGPoint = .zero
 
     private var store: CollectionsStore { CollectionsStore.shared(for: app) }
@@ -301,7 +303,26 @@ private struct PlayerSongMenuOverlay: View {
 
     @ViewBuilder
     private func panelBody(shape: RoundedRectangle) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        ScrollViewReader { scroller in
+            ScrollView(.vertical, showsIndicators: false) {
+                panelRows
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .clipShape(shape)
+            .onChange(of: showsSources) { _, shown in
+                guard shown else { return }
+                // On a small screen the list opens below the fold: brought into view.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(120))
+                    withAnimation(.snappy(duration: 0.24)) { scroller.scrollTo(Self.listEnd, anchor: .bottom) }
+                }
+            }
+        }
+    }
+
+    private static let listEnd = "playFrom.end"
+
+    private var panelRows: some View {
             VStack(spacing: 0) {
                 switch subPanel {
                 case .main:
@@ -311,24 +332,6 @@ private struct PlayerSongMenuOverlay: View {
                         withAnimation(.snappy(duration: 0.24)) { subPanel = .main }
                     }
                     .padding(.vertical, 8)
-                case .sleepTimer:
-                    SleepTimerPicker(accent: .white, divider: Color.white.opacity(0.12)) {
-                        withAnimation(.snappy(duration: 0.24)) { subPanel = .main }
-                    }
-                    .padding(.vertical, 8)
-                case .audioQuality:
-                    if let specs = loader.resolvedAudioSpecs(for: song, downloadLibrary: app.downloadLibrary) {
-                        AudioQualityPanel(
-                            specs: specs,
-                            sourceLabel: loader.audioSourceLabel(for: song, downloadLibrary: app.downloadLibrary),
-                            labelColor: Color.white.opacity(0.65),
-                            valueColor: .white,
-                            dividerColor: Color.white.opacity(0.12)
-                        ) {
-                            withAnimation(.snappy(duration: 0.24)) { subPanel = .main }
-                        }
-                        .padding(.vertical, 8)
-                    }
                 case .songInfo:
                     SongInfoPanel(
                         song: song,
@@ -348,42 +351,22 @@ private struct PlayerSongMenuOverlay: View {
                 }
             }
             .padding(.vertical, 8)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .clipShape(shape)
     }
 
     @ViewBuilder
     private var menuContent: some View {
-        let canRate = store.service.isSignedIn && !isOffline
-        let shareURL = (!isOffline && !song.videoId.isEmpty) ? DetailText.shareURL(videoId: song.videoId) : nil
-        let hasQuickActions = canRate || shareURL != nil
+        let canAdd = (store.service.isSignedIn && !isOffline) || LocalPlaylistStore.isDeviceSong(song)
+        // A music video only: the way back to the song.
+        let offersSong = song.isVideo && !player.isInParty && !isOffline
 
-        let quality = PlayerQualityMenu.row(
-            for: song, openedFromPlayer: true,
-            currentItem: player.currentSong.map {
-                PlayerQualityMenu.CurrentItem(mediaId: $0.videoId, playbackURI: player.currentPlaybackURI(for: $0))
-            },
-            hasUpgradeSources: PlayerQuality.hasUpgradeSources(app: app)
-        )
-        let offersVersion = !player.isInParty && !isOffline
-        let hasVersionGroup = quality != nil || offersVersion
-
-        let specs = loader.resolvedAudioSpecs(for: song, downloadLibrary: app.downloadLibrary)
-
-        if hasQuickActions {
-            quickActionsHeader(canRate: canRate, shareURL: shareURL)
+        if offersSong {
+            FrostedMenuRow(symbol: AppSymbol.musicNote, label: L10n.convertToAudio) {
+                onRequestDismiss(false) {
+                    Task { await player.switchVersion() }
+                }
+            }
         }
-
-        if hasVersionGroup {
-            if hasQuickActions { FrostedMenuGroupDivider() }
-            versionGroupRows(quality: quality, offersVersion: offersVersion)
-        }
-
-        let canAdd = canRate || LocalPlaylistStore.isDeviceSong(song)
         if canAdd {
-            if hasQuickActions || hasVersionGroup { FrostedMenuGroupDivider() }
-            if LocalPlaylistStore.isDeviceSong(song) { DeviceLikeRow(song: song) }
             FrostedMenuRow(symbol: AppSymbol.playlistAdd, label: L10n.addToPlaylist, identifier: "songActions.addToPlaylist") {
                 onRequestDismiss(true) {
                     app.router.present(.playlistPicker([song]))
@@ -391,12 +374,7 @@ private struct PlayerSongMenuOverlay: View {
             }
         }
 
-        if hasQuickActions || hasVersionGroup || canAdd { FrostedMenuGroupDivider() }
-        FrostedMenuRow(symbol: AppSymbol.radio, label: L10n.startRadio, identifier: "songActions.radio") {
-            onRequestDismiss(false) {
-                Task { await player.startRadio(from: song) }
-            }
-        }
+        if canAdd || offersSong { FrostedMenuGroupDivider() }
         FrostedMenuRow(symbol: AppSymbol.playNext, label: L10n.playNext, identifier: "songActions.playNext") {
             onRequestDismiss(false) { player.playNext([song]) }
         }
@@ -404,23 +382,6 @@ private struct PlayerSongMenuOverlay: View {
             onRequestDismiss(false) { player.addToQueue([song]) }
         }
         SongDownloadRow(song: song, isOffline: isOffline, accent: .white)
-        if loader.inCache {
-            FrostedMenuRow(symbol: "trash", label: "Remove from cache", identifier: "songActions.removeFromCache") {
-                onRequestDismiss(false) {
-                    Task { await loader.removeFromCache(song: song, audioCache: app.audioCache, player: player) }
-                }
-            }
-        }
-        if let specs {
-            FrostedMenuRow(
-                symbol: specs.tier.symbol,
-                label: "Audio Quality",
-                value: specs.shortBadge ?? specs.tier.shortLabel,
-                identifier: "songActions.audioQuality"
-            ) {
-                withAnimation(.snappy(duration: 0.24)) { subPanel = .audioQuality }
-            }
-        }
 
         FrostedMenuGroupDivider()
         if let albumId {
@@ -465,99 +426,68 @@ private struct PlayerSongMenuOverlay: View {
         }
 
         FrostedMenuGroupDivider()
-        FrostedMenuRow(
-            symbol: "speedometer",
-            label: L10n.playbackSpeed,
-            value: player.settings.pureAudio ? "1× · Pure Audio" : PlaybackSpeedPicker.label(for: player.settings.playbackSpeed),
-            identifier: "songActions.playbackSpeed"
-        ) {
-            withAnimation(.snappy(duration: 0.24)) { subPanel = .playbackSpeed }
-        }
-        .disabled(player.settings.pureAudio)
-        SleepTimerMenuRow {
-            withAnimation(.snappy(duration: 0.24)) { subPanel = .sleepTimer }
+        // Not a row of the menu any more. A speed set in an earlier build still needs its way back.
+        if player.settings.playbackSpeed != 1, !player.settings.pureAudio {
+            FrostedMenuRow(
+                symbol: "speedometer",
+                label: L10n.playbackSpeed,
+                value: PlaybackSpeedPicker.label(for: player.settings.playbackSpeed),
+                identifier: "songActions.playbackSpeed"
+            ) {
+                withAnimation(.snappy(duration: 0.24)) { subPanel = .playbackSpeed }
+            }
         }
         FrostedMenuRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, identifier: "songActions.lyricsOffset") {
             onRequestDismiss(true) {
                 app.router.present(.lyricsOffset)
             }
         }
-        FrostedMenuRow(symbol: "ladybug", label: L10n.copyLog, identifier: "songActions.copyLog") {
-            SongMenuActions.copyLog(song: song, player: player)
-            onRequestDismiss(false, nil)
+        if let playFrom = player.playFrom, playFrom.isOffered(for: song) {
+            playFromRows(playFrom)
         }
     }
 
-    private func quickActionsHeader(canRate: Bool, shareURL: URL?) -> some View {
-        let status = player.likeStatus(of: song)
-        let liked = status == .like
-        let disliked = status == .dislike
-
-        return HStack(spacing: 4) {
-            if canRate {
-                Button {
-                    SongMenuActions.toggleLike(song: song, player: player, store: store)
-                } label: {
-                    FrostedMenuQuickTile(
-                        symbol: liked ? "star.fill" : "star",
-                        label: L10n.like,
-                        highlighted: liked
-                    )
-                }
-                .buttonStyle(FrostedMenuTileButtonStyle())
-                .accessibilityLabel(liked ? L10n.removeFromLiked : L10n.like)
-                .accessibilityIdentifier("songActions.like")
-
-                Button {
-                    SongMenuActions.toggleDislike(song: song, player: player, store: store)
-                } label: {
-                    FrostedMenuQuickTile(
-                        symbol: disliked ? "heart.slash.fill" : "heart.slash",
-                        label: L10n.dislike,
-                        highlighted: disliked
-                    )
-                }
-                .buttonStyle(FrostedMenuTileButtonStyle())
-                .accessibilityLabel(disliked ? L10n.undoDislike : L10n.dislike)
-                .accessibilityIdentifier("songActions.dislike")
-            }
-
-            if let shareURL {
-                ShareLink(item: shareURL, subject: Text(song.title)) {
-                    FrostedMenuQuickTile(symbol: AppSymbol.share, label: L10n.share, highlighted: false)
-                }
-                .buttonStyle(FrostedMenuTileButtonStyle())
-                .accessibilityIdentifier("songActions.share")
-            }
-        }
-        .frame(height: 64)
-        .padding(.horizontal, 10)
-    }
-
+    /// The last row and, under it, the sources: the menu above stays as it is.
     @ViewBuilder
-    private func versionGroupRows(quality: PlayerQualityMenu.Row?, offersVersion: Bool) -> some View {
-        switch quality {
-        case .revertToOriginal:
-            FrostedMenuRow(symbol: "arrow.uturn.backward", label: L10n.revertToOriginal) {
-                onRequestDismiss(false) { player.revertToOriginal() }
-            }
-        case .upgradeQuality(let enabled):
-            FrostedMenuRow(symbol: "sparkles", label: L10n.upgradeQuality, enabled: enabled) {
-                onRequestDismiss(false) { player.upgradeQuality() }
-            }
-        case nil:
-            EmptyView()
+    private func playFromRows(_ playFrom: PlayFrom) -> some View {
+        FrostedMenuRow(
+            symbol: "arrow.left.arrow.right",
+            label: "Play from",
+            value: showsSources ? nil : playFrom.playingName(of: song),
+            trailingSymbol: showsSources ? "chevron.up" : "chevron.down",
+            identifier: "songActions.playFrom"
+        ) {
+            Haptics.shared.play(.select)
+            withAnimation(.snappy(duration: 0.24)) { showsSources.toggle() }
         }
-
-        if offersVersion {
-            FrostedMenuRow(
-                symbol: song.isVideo ? AppSymbol.musicNote : "video",
-                label: song.isVideo ? L10n.convertToAudio : L10n.convertToVideo
-            ) {
-                onRequestDismiss(false) {
-                    Task { await player.switchVersion() }
+        .accessibilityValue(showsSources ? "Open" : playFrom.playingName(of: song) ?? "")
+        if showsSources {
+            ForEach(playFrom.rows(for: song)) { row in
+                FrostedMenuRow(
+                    symbol: row.isPlaying ? AppSymbol.check : nil,
+                    label: row.name,
+                    labelLines: 1,
+                    value: row.note ?? row.label,
+                    isBusy: row.isBusy,
+                    identifier: "playFrom.\(row.id)"
+                ) {
+                    Haptics.shared.play(.select)
+                    playFrom.play(song, from: row.id)
+                }
+                .accessibilityAddTraits(row.isPlaying ? .isSelected : [])
+            }
+            if playFrom.isPicked(song) || playFrom.busy == PlayFrom.orderRow {
+                FrostedMenuRow(
+                    symbol: "arrow.uturn.backward",
+                    label: "Use my order",
+                    isBusy: playFrom.busy == PlayFrom.orderRow,
+                    identifier: "playFrom.useMyOrder"
+                ) {
+                    Haptics.shared.play(.select)
+                    playFrom.useMyOrder(for: song)
                 }
             }
+            Color.clear.frame(height: 1).id(Self.listEnd)
         }
     }
 
@@ -567,8 +497,7 @@ private struct PlayerSongMenuOverlay: View {
             async let refreshMenu: Void = store.loadSongMenu(song.videoId)
             async let links: Void = loader.resolveLinksIfNeeded(for: song, fromPlayer: true, isOffline: isOffline, repository: app.repository)
             async let details: Void = loader.loadMediaDetailsIfNeeded(for: song, isOffline: isOffline, repository: app.repository)
-            async let cache: Void = loader.refreshCacheStatus(for: song, isOffline: isOffline, audioCache: app.audioCache)
-            _ = await (refreshMenu, links, details, cache)
+            _ = await (refreshMenu, links, details)
         } catch is CancellationError {
             return
         } catch {
@@ -711,13 +640,17 @@ struct FrostedMenuGroupDivider: View {
 }
 
 struct FrostedMenuRow: View {
-    let symbol: String
+    /// Nil leaves its place empty, so the label lines up with the rows that have one.
+    let symbol: String?
     let label: String
     var labelLines: Int? = 2
     var subtitle: String?
     var value: String?
     var tint: Color?
     var valueColor: Color?
+    var trailingSymbol: String?
+    /// A spinner in the value's place.
+    var isBusy = false
     var enabled = true
     var identifier: String?
     let action: () -> Void
@@ -728,12 +661,18 @@ struct FrostedMenuRow: View {
         let ink: Color = colorScheme == .dark ? .white : .black
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 18, weight: .regular))
-                    .foregroundStyle((tint ?? ink.opacity(0.90)).opacity(enabled ? 1 : 0.38))
-                    .artworkInk(darkMenu: true)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
+                Group {
+                    if let symbol {
+                        Image(systemName: symbol)
+                            .font(.system(size: 18, weight: .regular))
+                            .foregroundStyle((tint ?? ink.opacity(0.90)).opacity(enabled ? 1 : 0.38))
+                            .artworkInk(darkMenu: true)
+                    } else {
+                        Color.clear.frame(height: 1)
+                    }
+                }
+                .frame(width: 24)
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(label)
                         .font(.system(size: 16, weight: .regular))
@@ -749,11 +688,21 @@ struct FrostedMenuRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let value, !value.isEmpty {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(ink)
+                } else if let value, !value.isEmpty {
                     Text(value)
                         .font(.system(size: 14, weight: .regular))
                         .foregroundStyle((valueColor ?? ink.opacity(0.62)).opacity(enabled ? 1 : 0.38))
                         .lineLimit(1)
+                }
+                if let trailingSymbol {
+                    Image(systemName: trailingSymbol)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(ink.opacity(0.62))
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.horizontal, 12)

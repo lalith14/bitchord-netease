@@ -789,7 +789,7 @@ enum L10n {
     static var italian: String { tr("italian") }
     /// Japanese
     static var japanese: String { tr("japanese") }
-    /// May match the wrong version of a song. Enable at your own risk.
+    /// Up to 320 kbps. Matches the song and its language, and leaves it to the next source when it isn't sure.
     static var jiosaavnMismatchWarning: String { tr("jiosaavn_mismatch_warning") }
     /// Language
     static var language: String { tr("language") }

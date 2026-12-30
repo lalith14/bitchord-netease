@@ -14,6 +14,9 @@ on:
       mac:
         description: Which kind of Mac to ask GitHub for
         default: xcode-27
+      only:
+        description: Test targets or classes to run, separated by spaces (all of them when empty)
+        default: ''
 
 permissions:
   contents: read
@@ -105,11 +108,15 @@ jobs:
       # Each test may take 60 s (180 s at most); a failed test is retried once.
       - name: Test
         timeout-minutes: 60
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           set -o pipefail
+          CHOSEN=()
+          for target in $ONLY; do CHOSEN+=("-only-testing:$target"); done
           XCTESTRUN=$(find .derived-ci/Build/Products -maxdepth 1 -name 'BitChord_BitChord_*.xctestrun' | head -1)
           xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
-            -destination "id=$SIM_UDID" \
+            -destination "id=$SIM_UDID" ${CHOSEN[@]+"${CHOSEN[@]}"} \
             -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
             -maximum-test-execution-time-allowance 180 \

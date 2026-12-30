@@ -238,11 +238,26 @@ final class SourceRegistryTests: XCTestCase {
         try Data(buildOne.utf8).write(to: store.store.url(for: SourceConfigStore.fileName))
 
         let updated = SourceRegistry(store: store, environment: environment)
-        XCTAssertEqual(updated.active().map(\.kind), [.addon, .addon, .jioSaavn, .youtube])
+        XCTAssertEqual(updated.active().map(\.kind), [.addon, .jioSaavn, .addon, .youtube], "it starts right after NetEase")
         updated.setEnabled("jio", false)
         let relaunched = SourceRegistry(store: store, environment: environment)
         XCTAssertEqual(relaunched.config("jio")?.enabled, false)
         XCTAssertNotNil(relaunched.config("mine"))
+    }
+
+    /// Dragged anywhere among the add-ons, YouTube always last, and kept there.
+    func testBitChordNsJioSaavnStaysWhereItWasDragged() throws {
+        let store = SourceConfigStore(store: JSONFileStore(directory: try makeTemporaryDirectory()))
+        var environment = SourceEnvironment(session: URLProtocolStub().makeSession(), deviceCodecs: .fixed(false), dolbyAtmosEnabled: { false })
+        environment.includesNetEase = true
+        let registry = SourceRegistry(store: store, environment: environment)
+        registry.add(SourceConfig(id: "mine", kind: .addon, label: "Mine", baseUrl: "https://mine.example/tok"))
+        let jio = try XCTUnwrap(registry.configs.first { $0.kind == .jioSaavn }).id
+        registry.reorderAddons(["mine", NetEaseCatalogue.sourceID, jio])
+        XCTAssertEqual(registry.active().map(\.configId).prefix(3), ["mine", NetEaseCatalogue.sourceID, jio])
+        XCTAssertEqual(registry.active().last?.kind, .youtube)
+        let relaunched = SourceRegistry(store: store, environment: environment)
+        XCTAssertEqual(relaunched.active().map(\.configId), registry.active().map(\.configId))
     }
 
     func testAStoredListThatCannotBeReadIsNotOverwrittenWithTheSeeds() throws {

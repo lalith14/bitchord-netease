@@ -56,11 +56,11 @@ final class SourcesModel {
     }
 
     /// Addons first, in the user's drag order: they are the only rows whose order is theirs.
-    var addons: [SourceConfig] { registry.configs.filter { $0.kind.isUserAdded } }
+    var addons: [SourceConfig] { registry.configs.filter { registry.isDraggable($0.kind) } }
 
     /// Everything else, ranked by kind, which is fixed and not something a drag should argue with.
     var fixed: [SourceConfig] {
-        registry.configs.filter { !$0.kind.isUserAdded }.sorted { $0.kind.rank < $1.kind.rank }
+        registry.configs.filter { !registry.isDraggable($0.kind) }.sorted { $0.kind.rank < $1.kind.rank }
     }
 
     /// Probes every server-backed source so an addon gets a reachability line (the only feedback
@@ -125,6 +125,9 @@ final class SourcesModel {
         return false
     }
 
+    /// Whether a row can be taken off the list: not one that ships with the app.
+    static func isRemovable(_ config: SourceConfig) -> Bool { config.kind.isUserAdded && !config.isBuiltInNetEase }
+
     /// YouTube gets no switch at all: it can't be switched off.
     static func hasSwitch(_ config: SourceConfig) -> Bool { config.kind != .youtube }
 
@@ -155,7 +158,7 @@ final class SourcesModel {
 
     /// Removes a user-added source by config.
     func removeAddon(_ config: SourceConfig) {
-        guard config.kind.isUserAdded else { return }
+        guard Self.isRemovable(config) else { return }
         registry.remove(config.id)
     }
 }

@@ -123,6 +123,10 @@ public enum TrackMatcher {
         return !want.isEmpty && !have.isEmpty && want.contains { w in have.contains { h in sameArtist(w, h) } }
     }
 
+    /// Whether the two credits can be the same people: a name in common, or no way to tell (one is
+    /// missing, or in another script).
+    public static func creditsAgree(_ wanted: String, _ got: String) -> Bool { artistScore(wanted, got) != nil }
+
     // MARK: Judging
 
     /// The best of `candidates` that is genuinely `target`, or nil. Best, not first: a search

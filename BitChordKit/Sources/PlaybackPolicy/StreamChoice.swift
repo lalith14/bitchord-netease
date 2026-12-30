@@ -118,6 +118,11 @@ public final class StreamChoice: @unchecked Sendable {
         _ = lock.withLock { chosen.removeValue(forKey: videoId) }
     }
 
+    /// Lifts a refusal before its time: the listener asked for a source's copy by hand.
+    public func allowSubstitutes(for videoId: String) {
+        _ = lock.withLock { refusedSubstitutes.removeValue(forKey: videoId) }
+    }
+
     /// Stops `videoId` being substituted for ``refusalPeriod`` and sends it to YouTube instead.
     /// Called from the recovery path.
     ///

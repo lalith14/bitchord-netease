@@ -152,5 +152,9 @@ final class RecoveryLedgerTests: XCTestCase {
         XCTAssertFalse(RecoveryLedger.isSystemFault(URLError(.networkConnectionLost)))
         XCTAssertFalse(RecoveryLedger.isSystemFault(NSError(domain: "Other", code: -11819)), "only AVFoundation's")
         XCTAssertFalse(RecoveryLedger.isSystemFault(nil))
+        // Opening the app after an update, 2026-12-30: '!ses' under the catch-all threw a lossless copy away.
+        let expiredSession = NSError(domain: "AVFoundationErrorDomain", code: -11800,
+                                     userInfo: [NSUnderlyingErrorKey: NSError(domain: NSOSStatusErrorDomain, code: 561_210_739)])
+        XCTAssertTrue(RecoveryLedger.isSystemFault(expiredSession))
     }
 }
