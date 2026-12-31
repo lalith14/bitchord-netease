@@ -141,6 +141,12 @@ final class DetailPageLogicTests: XCTestCase {
         XCTAssertEqual(DetailText.shortCounts("5.3 lakh monthly audience"), "530K monthly audience")
         XCTAssertEqual(DetailText.shortCounts("120 crore monthly audience"), "1.2B monthly audience")
         XCTAssertEqual(DetailText.shortCounts("Album • 2023"), "Album • 2023")
+        // As YouTube sends them, with a space that doesn't break inside the count.
+        XCTAssertEqual(DetailText.leadingNumber("45.4\u{a0}lakh subscribers"), "4.54M")
+        XCTAssertEqual(DetailText.leadingNumber("55.9\u{a0}crore monthly audience"), "559M")
+        XCTAssertEqual(CountText.short("Harris Jayaraj • 4.8\u{a0}crore views"), "Harris Jayaraj • 48M views")
+        XCTAssertEqual(CountText.short("10 Crore"), "10 Crore")
+        XCTAssertEqual(CountText.shortCount("5,59,12,345 views"), "55.9M views")
     }
 }
 

@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 // The JSON model Innertube responses are read through (Android: kotlinx.serialization's JsonElement).
@@ -442,7 +443,7 @@ extension InnerTubeJSON {
 
     /// A `runs` text joined back together; "" when there are none.
     func runs() -> String {
-        (a("runs") ?? []).map { $0.s("text") ?? "" }.joined()
+        CountText.short((a("runs") ?? []).map { $0.s("text") ?? "" }.joined())
     }
 
     /// The first run's text alone — for a field that is a count or a label, never a sentence.

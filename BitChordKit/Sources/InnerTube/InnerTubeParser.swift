@@ -488,14 +488,15 @@ public enum InnerTubeParser {
         guard let immersive = header.o("musicImmersiveHeaderRenderer") else { return nil }
         let button2 = immersive.o("subscriptionButton2").o("subscribeButtonRenderer")
         let button1 = immersive.o("subscriptionButton").o("subscribeButtonRenderer")
-        return button2.o("subscriberCountWithSubscribeText").firstRunText()
+        let count = button2.o("subscriberCountWithSubscribeText").firstRunText()
             ?? button1.o("longSubscriberCountText").firstRunText()
             ?? button1.o("shortSubscriberCountText").firstRunText()
+        return count.map(CountText.shortCount)
     }
 
     /// "3.4M monthly listeners", off the same header as ``subscriberCount(_:)``.
     private static func monthlyListeners(_ header: InnerTubeJSON?) -> String? {
-        header.o("musicImmersiveHeaderRenderer").o("monthlyListenerCount").firstRunText()
+        header.o("musicImmersiveHeaderRenderer").o("monthlyListenerCount").firstRunText().map(CountText.shortCount)
     }
 
     /// The name the page bills itself under. A track credited to a trio hands its callers all three
@@ -735,7 +736,7 @@ public enum InnerTubeParser {
         if title.isBlankText { return nil }
 
         let subtitleRuns = columns.element(at: 1).o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs") ?? []
-        let subtitle = subtitleRuns.map { $0.s("text") ?? "" }.joined()
+        let subtitle = CountText.short(subtitleRuns.map { $0.s("text") ?? "" }.joined())
         let parts = subtitle.splitText(" • ").filter { !$0.isBlankText }
         // A search row states its runtime in the subtitle; an album's own rows do not — the release
         // is billed once in the header and the per-track duration sits in a `fixedColumns` entry off
@@ -805,7 +806,7 @@ public enum InnerTubeParser {
         if title.isBlankText { return nil }
 
         let subtitleRuns = renderer.o("subtitle").a("runs") ?? []
-        let subtitle = subtitleRuns.map { $0.s("text") ?? "" }.joined()
+        let subtitle = CountText.short(subtitleRuns.map { $0.s("text") ?? "" }.joined())
         let parts = subtitle.splitText(" • ").filter { !$0.isBlankText }
         let duration = parts.last.flatMap { Patterns.duration.matches($0) ? $0 : nil }
         let rowType = parts.first { typeWords.contains($0.lowercased()) }?.lowercased()

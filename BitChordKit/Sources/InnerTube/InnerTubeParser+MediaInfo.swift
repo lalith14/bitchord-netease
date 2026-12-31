@@ -17,6 +17,9 @@ extension InnerTubeParser {
         if let musicNext {
             parseMusicQueueFallback(from: musicNext, videoId: videoId, into: &details)
         }
+        details.viewCount = details.viewCount.map(CountText.shortCount)
+        details.likeCount = details.likeCount.map(CountText.shortCount)
+        details.subscriberCount = details.subscriberCount.map(CountText.shortCount)
         return details
     }
 
