@@ -357,10 +357,12 @@ final class AppModel {
         return store
     }()
 
-    /// Animated cover art (Apple Music, Tidal, community, Spotify).
+    /// Animated cover art (Apple Music, Tidal, community). Never Spotify, whose covers need a Spotify
+    /// sign-in: it was asked at every song and could never answer. `spotifyTokens` still serves the
+    /// Spotify library; passing it here brings the covers back.
     @ObservationIgnored private(set) lazy var canvas = CanvasRepository(
         session: BitChordHTTP.session,
-        tokens: spotifyTokens
+        tokens: CanvasSpotifyTokenStore(session: BitChordHTTP.session, isEnabled: { false })
     )
 
     /// Listen Together: party membership and the socket. The sync coordinator starts once a party
@@ -1056,6 +1058,8 @@ final class AppModel {
     /// Stops playback, deactivates the audio session, and returns widgets/Live Activities to idle when the app is terminated.
     func handleTermination() {
         LastRun.shared.note(isPlaying: false, closed: true)
+        // First: nothing after it may keep it from being done.
+        liveActivityController?.endAllBeforeClosing()
         streamFacts.flushLoudness()
         let needsWidgetReset = hasActiveWidgetSession || NowPlayingSnapshot.load() != nil
         hasActiveWidgetSession = false
@@ -1068,10 +1072,8 @@ final class AppModel {
         if needsWidgetReset {
             widgetObserver?.clearSnapshot()
         }
-        if let liveActivity = liveActivityController {
-            liveActivity.end()
-            keepingTheAppAwake("end-live-activity") { await liveActivity.endAllImmediately() }
-        }
+        // What was just logged is on its way to the file; the app is gone once this returns.
+        DiagnosticLog.shared.waitUntilWritten()
     }
 
     /// Runs `work` with iOS asked not to suspend the app meanwhile. The time is handed back as soon as

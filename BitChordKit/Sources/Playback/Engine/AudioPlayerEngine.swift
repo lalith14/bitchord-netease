@@ -470,7 +470,7 @@ public final class AudioPlayerEngine {
         }
     }
 
-    /// The five-second sampler: checkpoints, stats, and a Now Playing refresh when the lock screen's
+    /// The five-second sampler: checkpoints, stats not read yet, and a Now Playing refresh when the lock screen's
     /// extrapolated clock has drifted.
     private func startSampler() {
         let interval = configuration.sampleInterval
@@ -481,7 +481,7 @@ public final class AudioPlayerEngine {
                 guard engine.isPlaying else { continue }
                 engine.catchUpPosition()
                 engine.checkpoint()
-                engine.sampleStats()
+                engine.refreshStats()
                 engine.refreshNowPlaying()
             }
         }
@@ -901,6 +901,18 @@ public final class AudioPlayerEngine {
         delegate?.audioPlayerEngine(self, checkpoint: PlaybackCheckpoint(itemID: item.id, position: position, isPlaying: isPlaying))
     }
 
+    /// The sampler's turn: the pipeline's facts, which the DSP stage fills in once it has started, and
+    /// the song's format only while it hasn't been read. A song's format doesn't change; a better copy
+    /// taking over is a new item, and is read as it becomes current.
+    func refreshStats() {
+        guard let entry = active.current, entry.item.id == currentItem?.id else { return }
+        guard stats?.itemID == entry.item.id, stats?.codec != nil else {
+            sampleStats()
+            return
+        }
+        publishPipelineFacts(for: entry)
+    }
+
     func sampleStats() {
         guard let entry = active.current, entry.item.id == currentItem?.id else { return }
         publishPipelineFacts(for: entry)
@@ -912,6 +924,10 @@ public final class AudioPlayerEngine {
                 declared: entry.declaredFormat
             )
             guard !Task.isCancelled, let self, self.active.current === entry else { return }
+            if sampled != self.stats, let codec = sampled.codec {
+                PlaybackLog.debug("quality read from the song itself: \(codec), \(sampled.sampleRateHz ?? 0) Hz, "
+                    + "\(sampled.bitrateKbps.map { "\($0) kbps" } ?? "no bitrate stated"); not asked again for this copy", about: entry.item.trackID)
+            }
             self.stats = sampled
         }
     }

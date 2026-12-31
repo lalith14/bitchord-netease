@@ -16,12 +16,6 @@ public struct PlaybackStats: Hashable, Sendable {
     public var bitDepth: Int?
     /// The track's average data rate as the container states it.
     public var estimatedBitrateKbps: Int?
-    /// The bitrate the stream advertises (HTTP access log), when streaming.
-    public var indicatedBitrateKbps: Int?
-    /// The network throughput actually observed, when streaming.
-    public var observedBitrateKbps: Int?
-    public var bytesTransferred: Int64?
-    public var stallCount: Int
     /// What the source promised, from the resolved stream or the item.
     public var declared: StreamFormat?
 
@@ -32,10 +26,6 @@ public struct PlaybackStats: Hashable, Sendable {
         channels: Int? = nil,
         bitDepth: Int? = nil,
         estimatedBitrateKbps: Int? = nil,
-        indicatedBitrateKbps: Int? = nil,
-        observedBitrateKbps: Int? = nil,
-        bytesTransferred: Int64? = nil,
-        stallCount: Int = 0,
         declared: StreamFormat? = nil
     ) {
         self.itemID = itemID
@@ -44,10 +34,6 @@ public struct PlaybackStats: Hashable, Sendable {
         self.channels = channels
         self.bitDepth = bitDepth
         self.estimatedBitrateKbps = estimatedBitrateKbps
-        self.indicatedBitrateKbps = indicatedBitrateKbps
-        self.observedBitrateKbps = observedBitrateKbps
-        self.bytesTransferred = bytesTransferred
-        self.stallCount = stallCount
         self.declared = declared
     }
 
@@ -63,12 +49,16 @@ public struct PlaybackStats: Hashable, Sendable {
            let sampleRateHz, let channels, let bitDepth {
             return sampleRateHz * channels * bitDepth / 1_000
         }
-        return estimatedBitrateKbps ?? indicatedBitrateKbps ?? declared?.kbps
+        return estimatedBitrateKbps ?? declared?.kbps
     }
 }
 
 enum PlaybackStatsSampler {
-    /// Reads the format off the item's audio track and the transfer figures off its access log.
+    /// Reads the format off the item's audio track.
+    ///
+    /// Not its access log: that is asked of iOS's media process, and the main thread waits for the
+    /// answer. On 1 Jan 2027 it didn't come, twice, as the app was being closed: iOS force-closed the
+    /// app after five seconds and its Live Activity was left behind.
     @MainActor
     static func sample(itemID: String, playerItem: AVPlayerItem, declared: StreamFormat?) async -> PlaybackStats {
         var stats = PlaybackStats(itemID: itemID, declared: declared)
@@ -87,12 +77,6 @@ enum PlaybackStatsSampler {
             if let rate = try? await track.load(.estimatedDataRate), rate > 0 {
                 stats.estimatedBitrateKbps = Int((Double(rate) / 1_000).rounded())
             }
-        }
-        if let event = playerItem.accessLog()?.events.last {
-            if event.indicatedBitrate > 0 { stats.indicatedBitrateKbps = Int((event.indicatedBitrate / 1_000).rounded()) }
-            if event.observedBitrate > 0 { stats.observedBitrateKbps = Int((event.observedBitrate / 1_000).rounded()) }
-            if event.numberOfBytesTransferred > 0 { stats.bytesTransferred = event.numberOfBytesTransferred }
-            stats.stallCount = max(event.numberOfStalls, 0)
         }
         return stats
     }

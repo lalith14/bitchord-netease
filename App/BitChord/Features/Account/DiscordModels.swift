@@ -134,7 +134,7 @@ enum DiscordCard {
         }
         return DiscordAudioSnapshot(
             mimeType: mime,
-            bitrateKbps: stats.indicatedBitrateKbps ?? stats.estimatedBitrateKbps,
+            bitrateKbps: stats.estimatedBitrateKbps,
             sampleRateHz: stats.sampleRateHz,
             channels: stats.channels,
             bitDepth: stats.bitDepth

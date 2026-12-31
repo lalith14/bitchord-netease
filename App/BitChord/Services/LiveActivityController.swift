@@ -35,6 +35,10 @@ final class LiveActivityController {
     }
 
     private var desiredUpdate: Desired?
+    /// The app is closing: nothing puts the card back after it is taken down.
+    private var isClosing = false
+    /// iOS didn't answer in time while closing, and isn't waited for again in the same closing.
+    private var gaveUpClosing = false
     private var workerTask: Task<Void, Never>?
     #endif
 
@@ -154,6 +158,12 @@ final class LiveActivityController {
             schedule(.end)
             return
         }
+        // Playing again after its window was closed (from the Lock Screen, a car): not closing after all.
+        if isClosing {
+            guard snapshot.isPlaying else { return }
+            isClosing = false
+            gaveUpClosing = false
+        }
 
         if let dismissedVideoId, dismissedVideoId != snapshot.videoId {
             self.dismissedVideoId = nil
@@ -237,6 +247,8 @@ final class LiveActivityController {
     /// else would before the next change of song, and the card went on showing the old one.
     func appBecameActive() {
         #if canImport(ActivityKit)
+        isClosing = false
+        gaveUpClosing = false
         guard #available(iOS 17.0, *), settings.liveActivityEnabled, desiredUpdate == nil,
               let state = lastPushedState, let activity = currentActivity,
               activity.activityState == .active || activity.activityState == .stale else { return }
@@ -257,19 +269,37 @@ final class LiveActivityController {
         #endif
     }
 
-    /// Awaits immediate dismissal of every active Live Activity before process termination completes.
-    func endAllImmediately() async {
+    /// Takes every card down before the app closes, and waits for iOS to have done it.
+    ///
+    /// The app is gone as soon as `applicationWillTerminate` returns, so a card ended by a task left
+    /// running stayed on the Lock Screen with no app behind it. Waited for here on another thread's
+    /// work, up to two of the five seconds iOS gives.
+    func endAllBeforeClosing() {
         #if canImport(ActivityKit)
         guard #available(iOS 17.0, *) else { return }
+        isClosing = true
         dismissedVideoId = nil
         desiredUpdate = nil
         workerTask?.cancel()
-        workerTask = nil
-        for activity in Activity<PlaybackLiveActivityAttributes>.activities {
-            await activity.end(nil, dismissalPolicy: .immediate)
-        }
         currentActivity = nil
         lastPushedState = nil
+        let count = Activity<PlaybackLiveActivityAttributes>.activities.count
+        guard count > 0, !gaveUpClosing else { return }
+        let started = ContinuousClock.now
+        let done = DispatchSemaphore(value: 0)
+        Task.detached(priority: .userInitiated) {
+            for activity in Activity<PlaybackLiveActivityAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            done.signal()
+        }
+        let ended = done.wait(timeout: .now() + 2) == .success
+        gaveUpClosing = !ended
+        if ended {
+            TrackLog.i("LiveActivity", "closing: \(count) card(s) taken down in \(TrackLog.ms(since: started)) ms", about: nil)
+        } else {
+            TrackLog.w("LiveActivity", "closing: iOS hadn't taken \(count) card(s) down after 2 s", about: nil)
+        }
         #endif
     }
 
@@ -355,6 +385,10 @@ final class LiveActivityController {
         guard authEnabled, case .active(let state) = desired, settings.liveActivityEnabled else {
             for activity in existing {
                 await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            // At launch these are what the last run left behind.
+            if !existing.isEmpty {
+                TrackLog.i("LiveActivity", "\(existing.count) card(s) taken down: nothing is playing, or the switch is off", about: nil)
             }
             currentActivity = nil
             lastPushedState = nil

@@ -60,9 +60,9 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertTrue(ids(groups).contains(.automix))
     }
 
-    /// Spotify sign-in also matches. The Appearance switch stays searchable even when Canvas is hidden.
+    /// The switch stays searchable by "canvas" whether or not its rows show, and Spotify has none.
     func testAHiddenRowsKeywordFindsTheSwitchThatShowsIt() throws {
-        let search = SettingsSearch("spotify")
+        let search = SettingsSearch("canvas")
         let hidden = SettingsCatalog.groups(visibility: .init(animatedCanvas: false), search: search)
         let off = try XCTUnwrap(hidden.first { group in group.rows.contains { $0.id == .animatedCoverArt } })
         XCTAssertTrue(off.rows.contains { $0.id == .animatedCoverArt })
@@ -71,7 +71,8 @@ final class SettingsSearchTests: XCTestCase {
         let shown = SettingsCatalog.groups(visibility: .init(animatedCanvas: true), search: search)
         let on = try XCTUnwrap(shown.first { group in group.rows.contains { $0.id == .animatedCoverArt } })
         let parent = try XCTUnwrap(on.rows.firstIndex { $0.id == .animatedCoverArt })
-        let canvas = try XCTUnwrap(on.rows.firstIndex { $0.id == .spotifyCanvas })
+        XCTAssertFalse(ids(shown).contains(.spotifyCanvas))
+        let canvas = try XCTUnwrap(on.rows.firstIndex { $0.id == .animatedCoverCellular })
         XCTAssertLessThan(parent, canvas)
         XCTAssertTrue(on.rows[canvas].isSubRow)
     }
