@@ -834,14 +834,6 @@ public final class YTMusicRepository: Sendable {
         await artistRest(of: try await artistLanding(browseId: browseId))
     }
 
-    /// The artist page as YouTube's first answer has it: the header, the top few songs, and the
-    /// first of each kind of release. One request, where the whole page takes half a dozen.
-    public func artistLanding(browseId: String) async throws -> ArtistPage {
-        try await call("artist:\(browseId)") {
-            InnerTubeParser.parseArtistPage(try await self.client.browse(browseId))
-        }
-    }
-
     /// ``artistLanding(browseId:)``'s page with its lists in full. A list that can't be had stays as
     /// the landing page showed it.
     public func artistRest(of landing: ArtistPage) async -> ArtistPage {
