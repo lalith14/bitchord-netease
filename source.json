@@ -15,13 +15,23 @@
       "localizedDescription": "Listen on iPhone and iPad with synced lyrics, offline downloads and Listen Together rooms. Import local tracks from Files or connect to your SMB and WebDAV music libraries.",
       "iconURL": "https://raw.githubusercontent.com/lalith14/bitchord-netease/main/docs/assets/bitchord-icon-192.png",
       "version": "1.8.1",
-      "versionDate": "2026-12-30T13:56:52Z",
-      "versionDescription": "What's new in this build:\n• Drag JioSaavn anywhere in Music sources. The app follows that order, one source at a time\n• Lossless or 320k is enough: the app stops there, and Muzo is only asked when it is needed\n• Downloads follow the same order and stop at the first source that has the song\n• New Play from in the player's three dots: play the song from another source, or go back with Use my order\n• Shorter three-dots menus\n• Songs by a different artist with the same name and length are no longer picked\n• A brief sound error no longer switches a lossless song to YouTube\n• JioSaavn starts faster\n• The app is now called BitChord. Your songs, downloads and settings stay\n• Home shows at once when you open the app, then refreshes by itself\n• Home looks closer to YouTube Music: 3 by 3 Speed dial with pages, big mix cards with songs and Play, and play counts\n• Arrange Home in Settings follows YouTube's sections: hide them, move them, and your choice is kept\n• Shows for you now lists its episodes\n• The two translate buttons on the lyrics page are gone\n• The player opens sooner after a tap, and nothing is left hanging as it moves\n• Less mobile data: the next song is downloaded in full only once you have listened for 30 seconds\n• Somebody else's remix is no longer played in place of the one you picked\n\nVersion 1.8.1 (3): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
-      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-3-b63cc58/BitChordN-1.8.1-3-b63cc58.ipa",
-      "size": 45912071,
-      "sha256": "53cdae0a32a39c5c79eafc6776e842d53a45f7f3bc9cf01241911a67f4665537",
+      "versionDate": "2026-12-31T15:14:19Z",
+      "versionDescription": "What's new in this build:\n• Open album and Open artist are ready sooner in the three-dots menu, and the menu no longer jumps.\n• Artist pages open faster, and one you've opened before shows straight away.\n• The Live Activity goes away when you close the app.\n• Song quality is read once per song, instead of every five seconds.\n• Spotify moving covers are off, and their setting is gone. Other moving covers still work.\n\nVersion 1.8.1 (4): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
+      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-4-bbe3998/BitChordN-1.8.1-4-bbe3998.ipa",
+      "size": 45953197,
+      "sha256": "869a1f8315cdf26948bc02baf336c5b9917b4e61e31901a1e9e8c534f5294d59",
       "minOSVersion": "17.0",
       "versions": [
+        {
+          "version": "1.8.1",
+          "buildVersion": "4",
+          "date": "2026-12-31T15:14:19Z",
+          "localizedDescription": "What's new in this build:\n• Open album and Open artist are ready sooner in the three-dots menu, and the menu no longer jumps.\n• Artist pages open faster, and one you've opened before shows straight away.\n• The Live Activity goes away when you close the app.\n• Song quality is read once per song, instead of every five seconds.\n• Spotify moving covers are off, and their setting is gone. Other moving covers still work.\n\nVersion 1.8.1 (4): BitChord 1.8.1 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
+          "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.8.1-4-bbe3998/BitChordN-1.8.1-4-bbe3998.ipa",
+          "size": 45953197,
+          "sha256": "869a1f8315cdf26948bc02baf336c5b9917b4e61e31901a1e9e8c534f5294d59",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.8.1",
           "buildVersion": "3",
