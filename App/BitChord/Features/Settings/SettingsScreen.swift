@@ -253,7 +253,6 @@ struct SettingsScreen: View {
     private var visibility: SettingsVisibility {
         SettingsVisibility(automix: settings.smartFadeEnabled,
                            fullScreenCoverArt: UIDevice.current.userInterfaceIdiom != .pad || playerFillsWindow,
-                           fullBleedArtwork: settings.fullBleedArtwork,
                            animatedCanvas: settings.animatedCanvas,
                            artistSignatures: settings.signatureAPIEnabled,
                            syncedLyrics: settings.syncedLyrics,
@@ -527,15 +526,6 @@ struct SettingsScreen: View {
                 router.open(.equalizer)
             }
 
-        case .driftingBackdrop:
-            SettingsToggleRow(symbol: "wind", title: SettingsWords.driftTitle,
-                              subtitle: SettingsWords.driftSubtitle, isOn: $settings.driftingBackdrop)
-        case .bassPulse:
-            SettingsSubToggleRow(title: SettingsWords.bassPulseTitle, subtitle: SettingsWords.bassPulseSubtitle,
-                                 isOn: $settings.bassPulse)
-        case .backdropLowPower:
-            SettingsSubToggleRow(title: SettingsWords.backdropLowPowerTitle, subtitle: SettingsWords.backdropLowPowerSubtitle,
-                                 isOn: $settings.driftingBackdropOffInLowPower)
         case .hideLibraryArtists:
             SettingsToggleRow(symbol: "music.mic", title: SettingsWords.hideLibraryArtists,
                               subtitle: SettingsWords.hideLibrarySubtitle, isOn: $settings.hideLibraryArtists)
@@ -574,22 +564,16 @@ struct SettingsScreen: View {
         case .appFont:
             SettingsRow(symbol: "textformat", title: L10n.appFont, subtitle: settings.appFont.settingsDetail,
                         value: settings.appFont.settingsLabel) { pickingFont = true }
-        case .playerTheme:
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: SettingsMetrics.iconGap) {
-                    SettingsIcon(symbol: "circle.hexagongrid.fill")
-                    SettingsRowText(title: L10n.playerTheme, subtitle: settings.playerTheme.settingsDetail)
-                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                }
-                PillSegmentedControl(
-                    options: PlayerTheme.allCases.map { theme in
-                        PillSegmentedOption(value: theme, title: theme.settingsLabel,
-                                            accessibilityIdentifier: "settings.playerTheme.\(theme.rawValue)")
-                    },
-                    selection: settings.playerTheme
-                ) { settings.playerTheme = $0 }
-            }
-            .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 14, trailing: 16))
+        case .playerBackground:
+            SettingsPickerRow(symbol: "circle.lefthalf.filled", title: "Player background",
+                              detail: settings.playerBackground.detail,
+                              choices: PlayerBackground.allCases.map { (value: $0, name: $0.menuLabel) },
+                              selection: $settings.playerBackground)
+        case .lockScreenStyle:
+            SettingsPickerRow(symbol: "star", title: "Lock Screen style",
+                              detail: "What fills the Lock Screen while music plays",
+                              choices: LockScreenStyle.allCases.map { (value: $0, name: $0.menuLabel) },
+                              selection: $settings.lockScreenStyle)
         case .disableBlendEffects:
             SettingsToggleRow(symbol: "circle.lefthalf.filled.inverse", title: L10n.disableBlendEffects,
                               subtitle: L10n.disableBlendEffectsSubtitle, titleLineLimit: 2, isOn: $settings.disableBlendEffects)
@@ -614,11 +598,8 @@ struct SettingsScreen: View {
             SettingsToggleRow(symbol: "drop.halffull", title: L10n.reduceDynamicBlur,
                               subtitle: L10n.reduceDynamicBlurSubtitle, isOn: $settings.reduceDynamicBlur)
         case .fullScreenCoverArt:
-            SettingsToggleRow(symbol: "arrow.up.left.and.arrow.down.right", title: L10n.fullScreenCoverArt,
-                              subtitle: L10n.fullScreenCoverArtSubtitle, isOn: $settings.fullBleedArtwork)
-        case .portraitCoverArt:
-            SettingsSubToggleRow(title: SettingsWords.portraitCoverTitle, subtitle: SettingsWords.portraitCoverSubtitle,
-                                 isOn: $settings.portraitCoverArt)
+            SettingsToggleRow(symbol: "arrow.up.left.and.arrow.down.right", title: SettingsWords.bigCoverTitle,
+                              subtitle: SettingsWords.bigCoverSubtitle, titleLineLimit: 2, isOn: $settings.fullBleedArtwork)
         case .fullScreenDetailCover:
             SettingsToggleRow(symbol: "arrow.up.left.and.arrow.down.right", title: L10n.fullScreenDetailCover,
                               subtitle: L10n.fullScreenDetailCoverSubtitle, titleLineLimit: 2, isOn: $settings.fullBleedDetailArtwork)
@@ -837,10 +818,10 @@ struct SettingsScreen: View {
                               subtitle: L10n.dontRepeatSongsSubtitle, isOn: $settings.dontRepeatSuggestions)
         case .hideVolumeBar:
             SettingsToggleRow(symbol: "speaker.slash", title: L10n.hideVolumeBar,
-                              subtitle: L10n.hideVolumeBarSubtitle, isOn: $settings.hideVolumeBar)
+                              subtitle: SettingsWords.sidewaysOnly, isOn: $settings.hideVolumeBar)
         case .hidePlayerHandle:
             SettingsToggleRow(symbol: "minus", title: L10n.hidePlayerHandle,
-                              subtitle: L10n.hidePlayerHandleSubtitle, isOn: $settings.hidePlayerHandle)
+                              subtitle: SettingsWords.sidewaysOnly, isOn: $settings.hidePlayerHandle)
         case .keepScreenOn:
             SettingsToggleRow(symbol: "sun.max", title: L10n.keepScreenOn,
                               subtitle: L10n.keepScreenOnSubtitle, isOn: $settings.keepScreenOn)
@@ -866,9 +847,6 @@ struct SettingsScreen: View {
             SettingsToggleRow(symbol: "music.note", title: "Best Part button",
                               subtitle: "A button on the artwork that skips to the part of the song people replay most",
                               isOn: $settings.showBestPart)
-        case .showNerdStats:
-            SettingsToggleRow(symbol: "chart.bar.xaxis", title: L10n.showNerdStats,
-                              subtitle: L10n.showNerdStatsSubtitle, isOn: $settings.showNerdStats)
         case .appAnalytics:
             SettingsToggleRow(symbol: "chart.bar.fill", title: L10n.appAnalytics,
                               subtitle: L10n.appAnalyticsSubtitle, isOn: Binding(

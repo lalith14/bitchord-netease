@@ -54,11 +54,13 @@ final class NowPlayingModel {
     let artwork = PlayerArtworkLoader()
     /// The full-bleed banner's sticky bit, per track. ``PlayerHeroState``.
     var hero = PlayerHeroState()
-    let mesh: ArtworkMeshModel
-    let legacyPalette: MeshPaletteModel
     let tint: ArtworkTintModel
 
     var sheet: NowPlayingSheet?
+    /// The cover is floating on its own over the darkened player (``CoverViewer``).
+    var coverOpen = false
+    /// Where the cover stood when it was tapped, in the window.
+    @ObservationIgnored var coverFrame: CGRect = .zero
     /// The lyrics for the playing track: read by the strip over the scrubber and, through the
     /// environment, by the lyrics panel and the provider sheet — one lookup for all three. Not the
     /// player's own: the app's (``CurrentTrackLyrics``), which looked the track up when it started
@@ -90,8 +92,6 @@ final class NowPlayingModel {
     init(restoring screen: LastPlayerScreen = .main, lyrics: CurrentTrackLyrics? = nil, palettes: ArtworkPaletteCache = .shared) {
         panes = PlayerPaneState(restoring: screen)
         currentLyrics = lyrics
-        mesh = ArtworkMeshModel(cache: palettes)
-        legacyPalette = MeshPaletteModel(cache: palettes)
         tint = ArtworkTintModel(cache: palettes)
         #if DEBUG
         applyDebugLaunchArguments()

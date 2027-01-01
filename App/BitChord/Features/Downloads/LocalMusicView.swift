@@ -814,7 +814,7 @@ struct LocalMusicView: View {
 
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.system(size: 17))
+                    .font(.app(size: 17))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(1)

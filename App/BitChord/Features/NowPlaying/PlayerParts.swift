@@ -58,6 +58,13 @@ private struct MusicHapticsIndicator: View {
 // MARK: - Caption
 
 extension PlaybackOrigin {
+    /// The name alone, as the top of the player shows it; who queued it or that it is a station
+    /// still has to be said.
+    var shortCaption: String {
+        if case .playingFrom(let name) = self { return name }
+        return caption
+    }
+
     /// "Played by …", "Playing … Radio", "Playing from …".
     var caption: String {
         switch self {
@@ -79,41 +86,47 @@ struct PlayerHandle: View {
     }
 }
 
-/// The grab handle and the playback source caption below it.
+/// The way out, where the music is playing from, and the song's menu, across the top.
 struct PlayerTopStrip: View {
+    static let height: CGFloat = 48
+
+    let model: NowPlayingModel
+    /// The playlist, album or station by its name alone.
     var caption: String?
     var captionVisible = true
     var onCaption: () -> Void
     var onClose: () -> Void
 
     var body: some View {
-        ZStack(alignment: .top) {
+        HStack(spacing: 10) {
             Button(action: onClose) {
-                PlayerHandle()
-                    .shadow(color: .black.opacity(0.25), radius: 2)
-                    .frame(width: 88, height: 18)
-                    .contentShape(Rectangle())
+                PlayerCircleGlyph(symbol: "chevron.down")
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.close)
             .accessibilityIdentifier("nowPlaying.close")
-            if let caption, captionVisible {
-                Button(action: onCaption) {
-                    Text(caption)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-                        .lineLimit(1)
-                        .padding(.horizontal, NowPlayingLayout.gutter)
+            ZStack {
+                if let caption, captionVisible {
+                    Button(action: onCaption) {
+                        Text(caption)
+                            .font(.app(size: 12.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("nowPlaying.playingFrom")
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 15)
-                .transition(.opacity)
-                .accessibilityIdentifier("nowPlaying.playingFrom")
             }
+            .frame(maxWidth: .infinity)
+            PlayerMenuButton(model: model)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 34, alignment: .top)
+        .padding(.horizontal, 14)
+        .frame(height: Self.height)
+        .contentShape(Rectangle())
     }
 }
 
@@ -145,9 +158,10 @@ struct PlayerCredits: View {
     let model: NowPlayingModel
     /// The collapsed header over the lyrics or the queue: smaller, and it doesn't crawl.
     var compact = false
+    /// The sideways player has no top strip to hold the menu.
+    var showsMenu = false
 
     @Environment(\.playerControlScale) private var controlScale
-    @ScaledMetric(relativeTo: .title3) private var creditSize: CGFloat = 20
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
@@ -156,33 +170,36 @@ struct PlayerCredits: View {
     @State private var pendingArtist: String?
 
     var body: some View {
-        let creditFont: Font = controlScale > 1 ? .system(size: creditSize * controlScale) : .title3
+        let titleFont: Font = compact ? .app(size: 17, weight: .bold) : .app(size: 23 * controlScale, weight: .bold)
+        let artistFont: Font = .app(size: compact ? 14 : 15 * controlScale)
         HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: compact ? 0 : 1) {
+            VStack(alignment: .leading, spacing: compact ? 1 : 2) {
                 HStack(spacing: 6) {
-                    PlayerMarqueeText(text: song.title, font: AppTheme.Typeface.styled(compact ? .headline : creditFont, compact ? .semibold : .bold), enabled: !compact,
-                                onOverflowChange: { titleOverflowing = $0 })
+                    PlayerMarqueeText(text: song.title, font: titleFont, enabled: !compact,
+                                      onOverflowChange: { titleOverflowing = $0 })
                         .accessibilityIdentifier("nowPlaying.title")
                     if #available(iOS 18.0, *), player.engine.musicHaptics.isActive {
                         MusicHapticsIndicator(haptics: player.engine.musicHaptics, playing: player.engine.isPlaying)
-                    }
-                    if song.isExplicit == true {
-                        Image(systemName: AppSymbol.explicit)
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.8))
-                            .fixedSize()
-                            .accessibilityHidden(true)
                     }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { open(song.albumId) }
                 .accessibilityAddTraits(song.albumId == nil ? [] : .isLink)
-                PlayerMarqueeText(
-                    text: song.artist, font: AppTheme.Typeface.styled(compact ? .subheadline : creditFont, .medium),
-                    color: .white.opacity(0.55), enabled: !compact,
-                    startDelay: titleOverflowing ? PlayerMarqueeText.artistStagger : 0,
-                    credits: PlayerArtistSegment.line(for: song), onArtist: openArtist
-                )
+                HStack(spacing: 6) {
+                    if song.isExplicit == true {
+                        Image(systemName: AppSymbol.explicit)
+                            .font(.system(size: 14))
+                            .foregroundStyle(.white.opacity(0.66))
+                            .fixedSize()
+                            .accessibilityHidden(true)
+                    }
+                    PlayerMarqueeText(
+                        text: song.artist, font: artistFont,
+                        color: .white.opacity(0.66), enabled: !compact,
+                        startDelay: titleOverflowing ? PlayerMarqueeText.artistStagger : 0,
+                        credits: PlayerArtistSegment.line(for: song), onArtist: openArtist
+                    )
+                }
                 .task(id: pendingArtist) {
                     guard let name = pendingArtist else { return }
                     await resolveArtist(named: name)
@@ -200,14 +217,13 @@ struct PlayerCredits: View {
                     Haptics.shared.play(liked ? .toggleOff : .toggleOn)
                     player.toggleLike(song)
                 } label: {
-                    PlayerCircleGlyph(symbol: liked ? AppSymbol.heartFilled : AppSymbol.heart, active: liked,
-                                      style: settings.playerTheme == .coverColor ? .bare : .disc)
+                    PlayerSavedGlyph(saved: liked, size: compact ? 25 : 29 * controlScale)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(liked ? L10n.removeFromLiked : L10n.like)
                 .accessibilityIdentifier("nowPlaying.like")
             }
-            PlayerMenuButton(model: model)
+            if showsMenu { PlayerMenuButton(model: model, size: 34) }
         }
         .frame(height: compact ? NowPlayingLayout.thumbSize : NowPlayingLayout.headerHeight * controlScale)
     }
@@ -301,8 +317,8 @@ struct PlayerMenuEntry: Equatable {
 /// with `menuFromPlayer` — and, while the lyrics are up, the way into and out of the pick mode.
 struct PlayerMenuButton: View {
     let model: NowPlayingModel
+    var size: CGFloat = 44
     @Environment(LyricsShareController.self) private var share: LyricsShareController?
-    @Environment(AppSettings.self) private var settings
 
     /// Android's `lyricsShareGlyphVisible`: the page has to be the lyrics, there has to be a card
     /// to make here, and the panel has to hold something to pick.
@@ -327,7 +343,7 @@ struct PlayerMenuButton: View {
             case .cancelPick: share?.cancel()
             }
         } label: {
-            PlayerCircleGlyph(symbol: entry.symbol, style: settings.playerTheme == .coverColor ? .soft : .disc, animatesSymbol: false)
+            PlayerCircleGlyph(symbol: entry.symbol, size: size)
         }
         .buttonStyle(.plain)
         // The identifier stays the same handle for the disc wherever it leads; the label is what
@@ -339,23 +355,18 @@ struct PlayerMenuButton: View {
 
 // MARK: - Deck
 
-/// The controls pinned to the foot of the player: the scrubber, the transport, the volume, and the
-/// lyrics / output / queue row with the output name under it. Measured at its natural height, so
-/// the controls sit in the same place on every screen and the artwork gets what's left.
+/// The controls pinned to the foot of the player: the scrubber, the transport, and the lyrics /
+/// output / queue row. Measured at its natural height, so the controls sit in the same place on
+/// every screen and the artwork gets what's left. The sideways player keeps the volume bar and has
+/// the last row elsewhere.
 struct PlayerDeck: View {
     let song: Song
     let model: NowPlayingModel
-    /// Spare height a tall screen spends around the transport rather than as a hole.
-    var spread: CGFloat = 0
-    var wideArtwork = false
-    private var actionGap: CGFloat { wideArtwork && showsActions ? spread / 4 : 0 }
     var showsActions = true
     var compact = false
 
     @Environment(PlayerController.self) private var player
-    @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
-    @Environment(AppRouter.self) private var router
 
     var body: some View {
         VStack(spacing: 0) {
@@ -369,26 +380,26 @@ struct PlayerDeck: View {
                     .accessibilityIdentifier("nowPlaying.restriction")
             } else if model.panes.lyricsOpen {
                 PlayerLyricsStatus(session: model.lyrics) { model.sheet = .lyricsProvider }
-            } else if settings.playerTheme != .coverColor {
-                // The Color theme leaves the line out, as Apple Music does; lyrics are the button
-                // at the bottom left.
-                PlayerLyricStrip(session: model.lyrics) {
-                    withAnimation(NowPlayingMotion.collapse) { model.panes.openLyrics() }
-                }
             }
-            PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion, badge: PlayerQuality.badge(player: player, app: app))
-            Spacer().frame(height: (compact ? 0 : 8) + (spread - actionGap) / 2)
+            PlayerScrubberView(
+                scrub: model.scrub, loading: player.isSwappingVersion,
+                audioLine: PlayerNerdStatsText.line(PlayerQuality.snapshot(player: player)),
+                onAudioLine: { model.sheet = .pipeline }
+            )
+            Spacer().frame(height: compact ? 0 : 5)
             PlayerTransport(compact: compact)
-            Spacer().frame(height: (compact ? 0 : 12) + (spread - actionGap) / 2)
-            if settings.hideVolumeBar {
-                // The slot keeps its footprint: a display preference shouldn't move the controls.
-                Color.clear.frame(height: 32)
-            } else {
-                PlayerVolumeRow { model.volumeDragging = $0 }
-            }
             if showsActions {
-                Spacer().frame(height: 6 + actionGap)
+                Spacer().frame(height: 21)
                 PlayerActions(song: song, model: model)
+                    .padding(.horizontal, 37)
+            } else {
+                Spacer().frame(height: compact ? 0 : 12)
+                if settings.hideVolumeBar {
+                    // The slot keeps its footprint: a display preference shouldn't move the controls.
+                    Color.clear.frame(height: 32)
+                } else {
+                    PlayerVolumeRow { model.volumeDragging = $0 }
+                }
             }
         }
     }
@@ -400,7 +411,6 @@ struct PlayerTransport: View {
     var compact = false
 
     @Environment(PlayerController.self) private var player
-    @Environment(AppSettings.self) private var settings
     @State private var canRestartCurrent = false
 
     var body: some View {
@@ -411,7 +421,7 @@ struct PlayerTransport: View {
             previousEnabled: !locked && (player.hasPrevious || canRestartCurrent),
             nextEnabled: PlayerTransportState.nextEnabled(controlsLocked: locked, hasNext: player.hasNext),
             compact: compact,
-            flanks: compact || settings.playerTheme != .coverColor ? nil : PlayerTransportFlanks(
+            flanks: PlayerTransportFlanks(
                 shuffleEnabled: player.shuffleEnabled,
                 repeatMode: player.repeatMode,
                 onToggleShuffle: { player.toggleShuffle() },
@@ -447,13 +457,9 @@ struct PlayerActions: View {
     let model: NowPlayingModel
 
     @Environment(PlayerController.self) private var player
-    @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
-    @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        let output = AudioOutputStatus.shared.current
-        let accountName = app.accounts.activeProfile?.name
         VStack(spacing: 12) {
             PlayerActionRow(
                 panes: model.panes,
@@ -470,19 +476,9 @@ struct PlayerActions: View {
                 onParty: openListenTogether,
                 controlsLocked: player.controlsLocked
             )
-            // The Color theme drops the output's name under the row, as Apple Music does; a party
-            // still shows, since it says who else is listening.
-            if settings.playerTheme != .coverColor || model.party.inParty {
-            PlayerOutputCaption(
-                outputName: PlayerOutputLabel.activeName(of: output.outputs, accountName: accountName),
-                party: model.party,
-                shines: PlaybackQualityBadge.outputCaptionShines(
-                    stats: PlayerQuality.snapshot(player: player),
-                    output: output,
-                    inParty: model.party.inParty
-                ),
-                action: { if model.party.inParty { openListenTogether() } else { model.sheet = .output } }
-            )
+            // Where the sound goes is the middle button's sheet; a party says who else is listening.
+            if model.party.inParty {
+                PlayerOutputCaption(party: model.party, action: openListenTogether)
             }
         }
     }

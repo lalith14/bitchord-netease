@@ -797,10 +797,6 @@ enum L10n {
     static var leadWithSong: String { tr("lead_with_song") }
     /// Puts the title on the bold line instead of the artist
     static var leadWithSongSubtitle: String { tr("lead_with_song_subtitle") }
-    /// Legacy mesh gradient
-    static var legacyMeshGradient: String { tr("legacy_mesh_gradient") }
-    /// Brings back the drifting colour blobs behind the player from v1.5
-    static var legacyMeshGradientSubtitle: String { tr("legacy_mesh_gradient_subtitle") }
     /// Less
     static var less: String { tr("less") }
     /// Library
@@ -1372,24 +1368,6 @@ enum L10n {
     static var playbackSpeed: String { tr("playback_speed") }
     /// Played by %1$s
     static func playedBy(_ a1: String) -> String { String(format: tr("played_by"), locale: LanguageBundle.locale, a1) }
-    /// Player theme
-    static var playerTheme: String { tr("player_theme") }
-    /// Default
-    static var playerThemeDefault: String { tr("player_theme_default") }
-    /// Extend the cover’s colors below the artwork.
-    static var playerThemeDefaultSubtitle: String { tr("player_theme_default_subtitle") }
-    /// Legacy Mesh
-    static var playerThemeLegacy: String { tr("player_theme_legacy") }
-    /// Let colors from the cover drift behind the player.
-    static var playerThemeLegacySubtitle: String { tr("player_theme_legacy_subtitle") }
-    /// Simple
-    static var playerThemeSimple: String { tr("player_theme_simple") }
-    /// Use a soft blur of the cover behind the player.
-    static var playerThemeSimpleSubtitle: String { tr("player_theme_simple_subtitle") }
-    /// Color
-    static var playerThemeCoverColor: String { tr("player_theme_cover_color") }
-    /// One solid color from the cover behind the player, with shuffle and repeat beside the controls.
-    static var playerThemeCoverColorSubtitle: String { tr("player_theme_cover_color_subtitle") }
     /// Playing from %1$s
     static func playingFrom(_ a1: String) -> String { String(format: tr("playing_from"), locale: LanguageBundle.locale, a1) }
     /// Playing %1$s Radio

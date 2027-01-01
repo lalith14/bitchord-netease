@@ -8,7 +8,7 @@ import Theming
 
 // Ports PlayerState.kt's PlayerArtwork (one cover for every surface, whether it has loaded, and
 // the bounded retries after a failure) and the artwork halves of NowPlayingScreen.kt: the sleeve,
-// the full-bleed banner it dissolves into, and the stats for nerds on its foot.
+// and the full-bleed banner it dissolves into.
 
 // MARK: - The cover
 
@@ -96,7 +96,7 @@ final class PlayerArtworkLoader {
 // MARK: - Warming
 
 /// Warms the covers a skip is about to show: the next and previous queue entries' player cover,
-/// mesh, tint and blurred backdrop, so the swap paints them on its first frame. Everything is read
+/// tint and blurred backdrop, so the swap paints them on its first frame. Everything is read
 /// at the URL and size the player itself asks for, and the colour reads take the cover's bytes from
 /// the image cache, so each neighbour costs one download and nothing is fetched twice.
 ///
@@ -150,10 +150,9 @@ final class PlayerArtworkWarmer {
         for url in urls where !Task.isCancelled {
             // Unsized, the key the player draws its cover from.
             async let cover = images.image(for: url)
-            async let mesh = palettes.mesh(for: url, artPixels: size)
             async let seed = palettes.seed(for: url, artPixels: size)
             async let blur = palettes.blurredArtwork(for: url, artPixels: size)
-            _ = await (cover, mesh, seed, blur)
+            _ = await (cover, seed, blur)
         }
     }
 }
@@ -212,7 +211,8 @@ struct PlayerSleeve: View {
 /// dissolve and corners are the dock's (`.docked`).
 struct PlayerHeroBanner: View {
     let image: UIImage?
-    var extendsBehindTitle = false
+    /// The dark foot the sideways player's row of buttons stands on.
+    var shadesFoot = true
     var canvas: CanvasArtwork?
     var isPlaying = false
     var pausedForTransition = false
@@ -248,57 +248,16 @@ struct PlayerHeroBanner: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .black.opacity(extendsBehindTitle ? 0.44 : 0.18), location: 0.48),
-                        .init(color: .black.opacity(extendsBehindTitle ? 0.62 : 0.46), location: 1),
+                        .init(color: .black.opacity(0.18), location: 0.48),
+                        .init(color: .black.opacity(0.46), location: 1),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
                 .frame(height: 180)
+                .opacity(shadesFoot ? 1 : 0)
                 .allowsHitTesting(false)
             }
             .animation(.easeOut(duration: 0.3), value: image == nil)
-    }
-}
-
-// MARK: - Stats for nerds
-
-/// The measured stream on the foot of the sleeve, and under it what Automix's analysis is doing.
-/// A shadow keeps the white line legible over a pale stretch of cover.
-struct PlayerNerdStatsOverlay: View {
-    let statsLine: String?
-    let automixLine: String?
-    /// Opens the full stats (the audio pipeline sheet); nil leaves the line to the artwork's taps.
-    var onTap: (() -> Void)? = nil
-
-    var body: some View {
-        if let onTap, statsLine != nil {
-            Button(action: onTap) { lines }
-                .buttonStyle(.plain)
-                .accessibilityHint("Shows the full audio details")
-        } else {
-            lines.allowsHitTesting(false)
-        }
-    }
-
-    private var lines: some View {
-        VStack(spacing: 1) {
-            if let statsLine {
-                Text(statsLine)
-                    .foregroundStyle(.white.opacity(0.70))
-                    .accessibilityIdentifier("nowPlaying.nerdStats")
-            }
-            if let automixLine {
-                Text(automixLine).foregroundStyle(.white.opacity(0.55))
-            }
-        }
-        .font(.caption2.weight(.semibold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .multilineTextAlignment(.center)
-        .shadow(color: .black.opacity(0.65), radius: 3, y: 1)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
     }
 }

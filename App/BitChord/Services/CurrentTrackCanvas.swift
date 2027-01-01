@@ -166,12 +166,14 @@ final class CurrentTrackCanvas {
     /// Re-resolves for what is playing now. Called when the tracked key changes or the network
     /// status does; idempotent across repeats of the same key.
     func apply(from app: AppModel) async {
-        stillCover = app.settings.fullBleedArtwork
+        // The clip style keeps "Big cover" as what a song without a clip shows.
+        let style = app.settings.lockScreenStyle
+        stillCover = style == .cover || (style == .canvas && app.settings.fullBleedArtwork)
         let song = app.player.currentSong
         let allowed = Self.allowed(for: app)
         await update(itemID: app.player.engine.currentItem?.id, song: song, allowed: allowed,
                      spotifyFirst: app.settings.prioritizeSpotifyCanvas, spotifyDisabled: app.settings.disableSpotifyCanvas,
-                     offline: saved.artwork(for: song))
+                     offline: style == .canvas ? saved.artwork(for: song) : nil)
     }
 
     /// Makes `key` the wanted one; on a change, drops the in-flight resolve and the last clip.
@@ -513,7 +515,7 @@ final class CurrentTrackCanvas {
     private static func allowed(for app: AppModel?) -> Bool {
         guard let app else { return false }
         return app.network.status.isOnline && CanvasPolicy.isAllowed(
-            animatedCanvas: app.settings.animatedCanvas,
+            animatedCanvas: app.settings.animatedCanvas && app.settings.lockScreenStyle == .canvas,
             canvasOverCellular: app.settings.canvasOverCellular,
             network: app.network.status)
     }

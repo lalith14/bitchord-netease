@@ -119,13 +119,33 @@ public enum AppFont: String, Codable, CaseIterable, Sendable {
     case legacy = "LEGACY"
 }
 
-public enum PlayerTheme: String, Codable, CaseIterable, Sendable {
-    case `default` = "DEFAULT"
-    case legacy = "LEGACY"
-    case simple = "SIMPLE"
-    /// One solid colour from the cover behind the player, the lyrics and the queue, as Apple
-    /// Music (and Spotify with Vitrine) shows it.
-    case coverColor = "COVER_COLOR"
+/// What is drawn behind the player, picked from its three-dots menu or in Settings.
+public enum PlayerBackground: String, Codable, CaseIterable, Sendable {
+    /// The cover itself, heavily blurred. Doesn't move.
+    case still = "STILL"
+    /// The cover's main colours, drifting slowly.
+    case colors = "COLORS"
+    /// The cover's strongest colours, flowing.
+    case fluid = "FLUID"
+    /// The song's video clip, full screen; ``still`` for a song without one.
+    case animated = "ANIMATED"
+    /// The flowing colours, swelling on each beat.
+    case visualiser = "VISUALISER"
+    /// The cover from edge to edge, dissolving into its own colour.
+    case fill = "FILL"
+
+    /// The ones drawn again and again while music plays.
+    public var moves: Bool { self == .colors || self == .fluid || self == .visualiser }
+}
+
+/// What the Lock Screen shows large behind the clock.
+public enum LockScreenStyle: String, Codable, CaseIterable, Sendable {
+    /// The song's video clip where there is one.
+    case canvas = "CANVAS"
+    /// The cover, filling the screen.
+    case cover = "COVER"
+    /// The system's own small cover.
+    case small = "SMALL"
 }
 
 public enum ThemeMode: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {

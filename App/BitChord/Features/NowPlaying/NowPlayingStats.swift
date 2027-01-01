@@ -4,7 +4,7 @@ import Playback
 import PlaybackPolicy
 import UIKit
 
-// What the player says about the stream: stats for nerds (PlayerControls.kt's PlayerNerdStatsOverlay and
+// What the player says about the stream: the measured format between its two times (PlayerControls.kt's stats and
 // `NerdStats.Snapshot.describe`), the quality badge between the timestamps (`LosslessOrStats`), the
 // output's name under the transport (AudioOutput.kt's `outputLabel`) and the audio pipeline's rows
 // in the app's language. The decisions themselves live in PlaybackPolicy; this is the wording.
@@ -63,38 +63,26 @@ enum PlayerNerdStatsText {
         }
     }
 
-    /// "FLAC · 24-bit · 96.0 kHz · 4608 kbps · Stereo" — whichever of those the player has actually
-    /// reported. A figure it hasn't is dropped rather than filled in, so a short line means little
-    /// was known, never that something was invented. A stream that arrived worse than its source
-    /// promised says so.
+    /// "FLAC · 24-bit · 96 kHz" or "AAC · 256 kbps · 44.1 kHz": the format the decoder has actually
+    /// reported, short enough to sit between the two times. A file with a bit depth is told by it, a
+    /// compressed one by its bitrate. A figure nobody has measured is left out, never filled in.
     static func line(_ snapshot: NerdStats.Snapshot?) -> String? {
         guard let snapshot else { return nil }
         var parts: [String] = []
         if let codec = NerdStats.codecLabel(snapshot.mimeType) { parts.append(codec) }
-        if let bitDepth = snapshot.bitDepth { parts.append(L10n.bitDepth(bitDepth)) }
-        if let rate = snapshot.sampleRateHz {
-            parts.append(String(format: "%.1f kHz", locale: Locale(identifier: "en_US_POSIX"), Double(rate) / 1_000))
+        if let bitDepth = snapshot.bitDepth {
+            parts.append(L10n.bitDepth(bitDepth))
+        } else if let kbps = snapshot.bitrateKbps {
+            parts.append("\(kbps) kbps")
         }
-        if let kbps = snapshot.bitrateKbps { parts.append("\(kbps) kbps") }
-        if let channels = snapshot.channels {
-            switch channels {
-            case 1: parts.append(L10n.mono)
-            case 2: parts.append(L10n.stereo)
-            default: parts.append(L10n.channelCount(channels))
-            }
-        }
-        if snapshot.downgraded { parts.append(L10n.downgradedFrom(snapshot.claimed?.summary ?? "")) }
+        if let rate = snapshot.sampleRateHz { parts.append(rateText(Double(rate) / 1_000)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// The dimmer second line, about the app rather than the audio: why Automix isn't analysing.
-    /// Only while Automix is on — otherwise it would report on analysis nothing is going to use.
-    /// A party is the broader rule, so it is named ahead of the video one.
-    static func automixLine(smartFadeEnabled: Bool, inParty: Bool, song: Song?) -> String? {
-        guard smartFadeEnabled else { return nil }
-        if inParty { return L10n.automixStoppedInParty }
-        if song?.isVideoOrigin == true || song?.isVideo == true { return L10n.automixNotSupportedVideo }
-        return nil
+    /// "96 kHz", "44.1 kHz".
+    private static func rateText(_ kHz: Double) -> String {
+        let whole = kHz.rounded() == kHz
+        return String(format: whole ? "%.0f kHz" : "%.1f kHz", locale: Locale(identifier: "en_US_POSIX"), kHz)
     }
 }
 

@@ -292,11 +292,11 @@ private struct RichPresencePreview: View {
                     // repeats next to the name in a member list — which is the whole point of
                     // "Lead with the song".
                     Text(song?.title ?? L10n.widgetPreviewTitle)
-                        .font(.system(size: 15, weight: useDetails ? .bold : .regular))
+                        .font(.app(size: 15, weight: useDetails ? .bold : .regular))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     Text(song?.artist ?? L10n.widgetPreviewArtist)
-                        .font(.system(size: 14, weight: useDetails ? .regular : .bold))
+                        .font(.app(size: 14, weight: useDetails ? .regular : .bold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     if let quality {

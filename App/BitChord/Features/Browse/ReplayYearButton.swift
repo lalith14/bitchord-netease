@@ -69,7 +69,7 @@ struct ReplayYearButton: View {
                         let span = height * 1.15
                         let yOffset = dir * span * (1 - Self.backOut(p))
                         Text(glyph)
-                            .font(.system(size: height * 0.50, weight: .black))
+                            .font(.app(size: height * 0.50, weight: .black))
                             .foregroundStyle(.white)
                             .offset(y: yOffset)
                     }

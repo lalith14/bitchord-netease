@@ -544,17 +544,14 @@ public final class AppSettings {
         didSet { write(.appFont, appFont.rawValue) }
     }
 
-    public var playerTheme: PlayerTheme = .default {
-        didSet {
-            write(.playerTheme, playerTheme.rawValue)
-            write(.legacyMeshGradient, playerTheme == .legacy)
-        }
+    /// What is drawn behind the player.
+    public var playerBackground: PlayerBackground = .still {
+        didSet { write(.playerBackground, playerBackground.rawValue) }
     }
 
-    /// Older callers and backups use the original two-state mesh setting.
-    public var legacyMeshGradient: Bool {
-        get { playerTheme == .legacy }
-        set { playerTheme = newValue ? .legacy : .default }
+    /// What the Lock Screen shows large behind the clock.
+    public var lockScreenStyle: LockScreenStyle = .canvas {
+        didSet { write(.lockScreenStyle, lockScreenStyle.rawValue) }
     }
 
     public var disableBlendEffects = false {
@@ -642,23 +639,6 @@ public final class AppSettings {
             if clamped != lyricsCanvasBlurRadius { lyricsCanvasBlurRadius = clamped; return }
             write(.lyricsCanvasBlurRadius, lyricsCanvasBlurRadius)
         }
-    }
-
-    /// Slowly drifting colours from the cover over the player's backdrop (ACOPS1206's fork, after
-    /// LiquidTune). Stands down under Reduce motion and Reduce transparency, and on the Simple and
-    /// legacy player backgrounds.
-    public var driftingBackdrop: Bool = true {
-        didSet { write(.driftingBackdrop, driftingBackdrop) }
-    }
-
-    /// The drifting colours swell on each bass beat.
-    public var bassPulse: Bool = true {
-        didSet { write(.bassPulse, bassPulse) }
-    }
-
-    /// Stop the moving backdrop (and its bass pulse) while Low Power Mode is on. On by default.
-    public var driftingBackdropOffInLowPower: Bool = true {
-        didSet { write(.driftingBackdropOffInLowPower, driftingBackdropOffInLowPower) }
     }
 
     /// Library shelves to leave out (Duduron's BitChord-iOS fork). Display only: nothing is unfollowed.
@@ -1427,7 +1407,8 @@ public final class AppSettings {
         fullBleedDetailArtwork = readBool(.fullBleedDetailArtwork, default: false)
         showTotalDuration = readBool(.showTotalDuration, default: false)
         appFont = readEnum(.appFont, default: .default)
-        playerTheme = readEnum(.playerTheme, default: readBool(.legacyMeshGradient, default: false) ? .legacy : .default)
+        playerBackground = readEnum(.playerBackground, default: .still)
+        lockScreenStyle = readEnum(.lockScreenStyle, default: .canvas)
         disableBlendEffects = readBool(.disableBlendEffects, default: false)
         showListenTogetherButton = readBool(.showListenTogetherButton, default: false)
         lastPlayerScreen = readEnum(.lastPlayerScreen, default: .main)
@@ -1451,9 +1432,6 @@ public final class AppSettings {
         hideLibraryArtists = readBool(.hideLibraryArtists, default: false)
         hideLibrarySubscriptions = readBool(.hideLibrarySubscriptions, default: false)
         hideLibraryPodcasts = readBool(.hideLibraryPodcasts, default: false)
-        driftingBackdrop = readBool(.driftingBackdrop, default: true)
-        bassPulse = readBool(.bassPulse, default: true)
-        driftingBackdropOffInLowPower = readBool(.driftingBackdropOffInLowPower, default: true)
         lyricsOffsetMs = readInt(.lyricsOffsetMs, default: 0)
         translationLanguage = readString(.translationLanguage) ?? ""
         lyricsSources = readLyricsSources()

@@ -67,7 +67,8 @@ extension AppSettings {
         // Appearance and player
         case themeMode = "theme_mode"
         case appFont = "app_font"
-        case playerTheme = "player_theme"
+        case playerBackground = "player_background"
+        case lockScreenStyle = "lock_screen_style"
         case disableBlendEffects = "disable_blend_effects"
         case showListenTogetherButton = "show_listen_together_button"
         case showNerdStats = "show_nerd_stats"
@@ -94,7 +95,6 @@ extension AppSettings {
         case portraitCoverArt = "portrait_cover_art"
         case fullBleedDetailArtwork = "full_bleed_detail_artwork"
         case showTotalDuration = "show_total_duration"
-        case legacyMeshGradient = "legacy_mesh_gradient"
         case lastPlayerScreen = "last_player_screen"
         case liveActivityEnabled = "custom_playback_live_activity"
 
@@ -119,9 +119,6 @@ extension AppSettings {
         case hideLibraryArtists = "hide_library_artists"
         case hideLibrarySubscriptions = "hide_library_subscriptions"
         case hideLibraryPodcasts = "hide_library_podcasts"
-        case driftingBackdrop = "drifting_backdrop"
-        case bassPulse = "bass_pulse"
-        case driftingBackdropOffInLowPower = "drifting_backdrop_off_in_low_power"
         case lyricsOffsetMs = "lyrics_offset_ms"
         case translationLanguage = "translation_language"
         case lyricsSources = "lyrics_sources"
@@ -218,7 +215,7 @@ extension AppSettings {
             case .appAnalyticsChoice, .appAnalyticsID,
                  .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
                  .youtubeAudioCodec, .directSourceStream, .automixPerformanceMode, .equalizerMode, .equalizerBands, .themeMode,
-                 .appFont, .playerTheme,
+                 .appFont, .playerBackground, .lockScreenStyle,
                  .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
                  .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .localMusicOrder,
                  .downloadedMusicOrder, .cachedMusicSort, .cachedMusicOrder, .cachedMusicViewType, .librarySort,

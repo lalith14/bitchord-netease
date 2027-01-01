@@ -242,7 +242,7 @@ enum PlayerVerticalDrag {
 enum PlayerArtworkPose {
     /// The portrait player's pose: a bouncy spring between playing and paused.
     static func portraitScale(isPlaying: Bool) -> CGFloat {
-        isPlaying ? 1 : 0.86
+        isPlaying ? 1 : 0.84
     }
 
     /// The landscape player's three flat poses. Paused wins outright over a scrub in progress —
@@ -288,7 +288,7 @@ struct PlayerHeroState: Equatable {
 
 enum NowPlayingLayout {
     /// The player's side margin (Android's `PLAYER_GUTTER`).
-    static let gutter: CGFloat = 30
+    static let gutter: CGFloat = 29
     /// Standard column width, also used to determine the full-bleed artwork cutoff.
     static let maxWidth: CGFloat = 560
     /// The least a landscape window has to offer before the player splits into two columns.
@@ -297,10 +297,12 @@ enum NowPlayingLayout {
     static let landscapeCompactHeight: CGFloat = 440
     /// The collapsed sleeve over the lyrics and the queue.
     static let thumbSize: CGFloat = 54
-    static let headerHeight: CGFloat = 60
+    static let headerHeight: CGFloat = 52
     static let artTitleGap: CGFloat = 20
     /// Share of the full-bleed banner's height given over to its dissolve.
     static let heroFadeFraction: CGFloat = 0.42
+    /// The same for Fill and Animated, whose picture stays whole nearly to its foot.
+    static let fillFadeFraction: CGFloat = 0.16
 
     /// Whether the player takes its two-column landscape shape: a landscape window, wide enough.
     /// A phone on its side and a tablet in landscape are the same shape and get the same layout;
@@ -313,12 +315,6 @@ enum NowPlayingLayout {
     /// screen" rather than a picture wider than the controls under it.
     static func fillsWindow(width: CGFloat) -> Bool {
         width <= maxWidth + gutter * 2
-    }
-
-    /// The expanded sleeve’s width, bounded by whichever axis runs out first once the
-    /// credits and the gap above them have had theirs.
-    static func sleeveSide(width: CGFloat, height: CGFloat, aspect: CGFloat = 1) -> CGFloat {
-        max(min(width, (height - artTitleGap - headerHeight) * aspect), thumbSize)
     }
 }
 

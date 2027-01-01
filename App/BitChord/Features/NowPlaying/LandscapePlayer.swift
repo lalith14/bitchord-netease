@@ -285,7 +285,7 @@ struct LandscapePlayer: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("nowPlaying.playingFrom")
             }
-            PlayerCredits(song: song, model: model)
+            PlayerCredits(song: song, model: model, showsMenu: true)
             PlayerDeck(song: song, model: model, showsActions: false, compact: compact)
         }
         .environment(\.playerControlScale, scale)

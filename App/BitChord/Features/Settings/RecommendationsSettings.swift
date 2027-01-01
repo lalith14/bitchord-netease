@@ -56,3 +56,35 @@ struct RecommendationsPickerRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// A row whose value is picked from a short menu, with what the picked one does under its name.
+struct SettingsPickerRow<Value: Hashable>: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let choices: [(value: Value, name: String)]
+    @Binding var selection: Value
+
+    var body: some View {
+        HStack(spacing: SettingsMetrics.iconGap) {
+            SettingsIcon(symbol: symbol)
+            SettingsRowText(title: title, subtitle: detail, titleLineLimit: 2)
+            Spacer(minLength: 8)
+            Menu {
+                Picker(title, selection: $selection) {
+                    ForEach(choices, id: \.value) { choice in
+                        Text(choice.name).tag(choice.value)
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(choices.first { $0.value == selection }?.name ?? "")
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

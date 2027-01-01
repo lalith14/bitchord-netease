@@ -1,7 +1,9 @@
-// Top-right frosted dark-glass song menu overlay presented over the Now Playing screen.
+// The song's menu, opened from the three dots at the top right of the player: three quick actions,
+// the player's own choices as lists that open in place (Lock Screen Style, Background Style, Lyrics
+// Background Blur, Lyrics Source, Play from), and the rest under More.
 import BitChordCore
-import CoreImage
 import Downloads
+import Lyrics
 import OSLog
 import Playback
 import PlaybackPolicy
@@ -11,77 +13,19 @@ import UIKit
 
 private let playerMenuLog = Logger(subsystem: "com.music.bitchord", category: "PlayerSongMenu")
 
-private struct BackdropSnapshot {
-    let image: UIImage
-    let canvasSize: CGSize
-}
-
-/// Captures a single downscaled, saturated, and CoreImage pre-blurred still of the paused player
-/// window so opening and closing the menu runs as a pure fade with zero GPU blur halo or zoom.
-@MainActor
-private enum MenuBackdropRenderer {
-    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-    private static let captureScale: CGFloat = 0.35
-
-    static func capture(window: UIWindow?, blurPoints: CGFloat, saturation: CGFloat) -> BackdropSnapshot? {
-        guard let targetWindow = window ?? activeKeyWindow(), !targetWindow.bounds.isEmpty else { return nil }
-        let bounds = targetWindow.bounds
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = captureScale
-        format.opaque = true
-        let raw = UIGraphicsImageRenderer(size: bounds.size, format: format).image { _ in
-            targetWindow.drawHierarchy(in: bounds, afterScreenUpdates: false)
-        }
-        let processed = preBlur(image: raw, scale: captureScale, blurPoints: blurPoints, saturation: saturation)
-        return BackdropSnapshot(image: processed, canvasSize: bounds.size)
-    }
-
-    static func preBlur(image raw: UIImage, scale: CGFloat, blurPoints: CGFloat, saturation: CGFloat) -> UIImage {
-        guard let input = CIImage(image: raw) else { return raw }
-        var current = input
-        if let controls = CIFilter(name: "CIColorControls") {
-            controls.setValue(current, forKey: kCIInputImageKey)
-            controls.setValue(saturation, forKey: kCIInputSaturationKey)
-            controls.setValue(0.0, forKey: kCIInputBrightnessKey)
-            controls.setValue(1.0, forKey: kCIInputContrastKey)
-            if let out = controls.outputImage { current = out }
-        }
-        let clamped = current.clampedToExtent()
-        guard let blur = CIFilter(name: "CIGaussianBlur") else { return raw }
-        blur.setValue(clamped, forKey: kCIInputImageKey)
-        blur.setValue(max(1, blurPoints * scale), forKey: kCIInputRadiusKey)
-        guard let blurred = blur.outputImage?.cropped(to: input.extent),
-              let cgImage = ciContext.createCGImage(blurred, from: input.extent) else {
-            return raw
-        }
-        return UIImage(cgImage: cgImage, scale: scale, orientation: raw.imageOrientation)
-    }
-
-    private static func activeKeyWindow() -> UIWindow? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.flatMap(\.windows).first(where: \.isKeyWindow)
-            ?? scenes.flatMap(\.windows).first
-    }
-}
-
-/// Animates and anchors the top-right frosted song menu overlay above Now Playing without UIKit's bottom sheet chrome.
+/// Shows and hides the menu over Now Playing, without UIKit's bottom sheet chrome.
 struct PlayerSongMenuOverlayHost: View {
     let song: Song?
-    let artworkImage: UIImage?
     let size: CGSize
     let insets: EdgeInsets
     let isOpen: Bool
     let onDismiss: () -> Void
 
-    @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var presentedSong: Song?
     @State private var isExpanded = false
     @State private var dismissTask: Task<Void, Never>?
-    @State private var hostWindow: UIWindow?
-    @State private var snapshot: BackdropSnapshot?
 
     private var reduceAnimation: Bool { reduceMotion || settings.reduceAnimation }
 
@@ -90,44 +34,21 @@ struct PlayerSongMenuOverlayHost: View {
             if let presentedSong {
                 PlayerSongMenuOverlay(
                     song: presentedSong,
-                    artworkImage: artworkImage,
-                    snapshot: snapshot,
                     size: size,
                     insets: insets,
                     isExpanded: isExpanded,
-                    reduceBlur: settings.reduceDynamicBlur || reduceTransparency,
-                    reduceMotion: reduceAnimation,
                     onRequestDismiss: { immediately, completion in
                         close(immediately: immediately, completion: completion)
                     }
                 )
             }
         }
-        .background(MenuHostWindowFinder { window in
-            if hostWindow !== window { hostWindow = window }
-        })
         .task(id: "\(isOpen)|\(song?.videoId ?? "")") {
             if isOpen {
                 dismissTask?.cancel()
                 dismissTask = nil
                 guard let current = song else { return }
-                let reduceBlur = settings.reduceDynamicBlur || reduceTransparency
                 let alreadyShowing = presentedSong != nil && isExpanded
-                if !alreadyShowing && snapshot == nil, !reduceBlur {
-                    // Wait for the Now Playing sheet to finish docking before screenshotting so the
-                    // backdrop never captures the underlying Home tab mid-slide, and give Canvas a
-                    // beat to settle its paused frame.
-                    for _ in 0..<24 where router.nowPlaying.isMoving {
-                        try? await Task.sleep(for: .milliseconds(25))
-                    }
-                    try? await Task.sleep(for: .milliseconds(32))
-                    guard !Task.isCancelled else { return }
-                    snapshot = MenuBackdropRenderer.capture(
-                        window: hostWindow,
-                        blurPoints: 22.0,
-                        saturation: settings.disableBlendEffects ? 0 : 1.25
-                    )
-                }
                 if presentedSong?.videoId != current.videoId {
                     presentedSong = current
                 }
@@ -150,7 +71,6 @@ struct PlayerSongMenuOverlayHost: View {
         if immediately {
             isExpanded = false
             presentedSong = nil
-            snapshot = nil
             onDismiss()
             completion?()
         } else {
@@ -166,7 +86,6 @@ struct PlayerSongMenuOverlayHost: View {
         if immediately {
             isExpanded = false
             presentedSong = nil
-            snapshot = nil
             completion?()
             return
         }
@@ -182,22 +101,18 @@ struct PlayerSongMenuOverlayHost: View {
             }
             guard !Task.isCancelled else { return }
             presentedSong = nil
-            snapshot = nil
             completion?()
         }
     }
 }
 
-/// Top-right frosted dark-glass panel displaying Android-aligned Now Playing quick tiles, grouped rows, and sub-panels.
+/// The dark panel itself. It doesn't show what is behind it, so a background picked in it changes
+/// around it at once.
 private struct PlayerSongMenuOverlay: View {
     let song: Song
-    let artworkImage: UIImage?
-    let snapshot: BackdropSnapshot?
     let size: CGSize
     let insets: EdgeInsets
     let isExpanded: Bool
-    let reduceBlur: Bool
-    let reduceMotion: Bool
     let onRequestDismiss: (_ immediately: Bool, _ completion: (() -> Void)?) -> Void
 
     private enum SubPanel: Equatable {
@@ -206,11 +121,15 @@ private struct PlayerSongMenuOverlay: View {
 
     @Environment(AppModel.self) private var app
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
+    @Environment(LyricsSession.self) private var lyrics: LyricsSession?
     @State private var loader = SongActionsLoader()
     @State private var subPanel: SubPanel = .main
-    /// Whether the sources are dropped down under "Play from".
-    @State private var showsSources = false
-    @State private var overlayGlobalOrigin: CGPoint = .zero
+    /// The one list that is open, under its own row.
+    @State private var opened: Choice?
+
+    /// The rows that open a list in place.
+    private enum Choice: Hashable { case lockScreen, background, lyricsBlur, lyricsSource, playFrom, more }
 
     private var store: CollectionsStore { CollectionsStore.shared(for: app) }
     private var isOffline: Bool { song.localUri != nil || LocalPlaylistStore.isDeviceSong(song) }
@@ -235,7 +154,7 @@ private struct PlayerSongMenuOverlay: View {
     }
 
     private var topPadding: CGFloat {
-        isRegularWidth ? max(insets.top + 32, 46) : insets.top + 36
+        isRegularWidth ? max(insets.top + 32, 46) : insets.top + 2
     }
 
     private var bottomPadding: CGFloat {
@@ -247,16 +166,12 @@ private struct PlayerSongMenuOverlay: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 27, style: .continuous)
         let trailingMargin: CGFloat = isRegularWidth ? 24 : 14
-        let panelOrigin = CGPoint(
-            x: max(0, size.width - trailingMargin - panelWidth),
-            y: topPadding
-        )
 
         ZStack(alignment: .topTrailing) {
             Color.black
-                .opacity(isExpanded ? 0.30 : 0)
+                .opacity(isExpanded ? 0.36 : 0)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { onRequestDismiss(false, nil) }
@@ -268,31 +183,15 @@ private struct PlayerSongMenuOverlay: View {
                 .frame(width: panelWidth)
                 .frame(maxHeight: maxPanelHeight)
                 .fixedSize(horizontal: false, vertical: true)
-                .background {
-                    MenuFrostedBackdrop(
-                        shape: shape,
-                        origin: panelOrigin,
-                        overlayGlobalOrigin: overlayGlobalOrigin,
-                        canvasSize: size,
-                        snapshot: snapshot,
-                        artworkImage: artworkImage,
-                        reduceBlur: reduceBlur
-                    )
-                    .allowsHitTesting(false)
-                }
+                .background(shape.fill(Color(red: 0.11, green: 0.11, blue: 0.118).opacity(0.97)))
                 .clipShape(shape)
                 .contentShape(shape)
-                .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.65))
+                .overlay(shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5))
                 .compositingGroup()
                 .shadow(color: .black.opacity(0.48), radius: 26, y: 14)
                 .padding(.top, topPadding)
                 .padding(.trailing, trailingMargin)
                 .opacity(isExpanded ? 1 : 0)
-        }
-        .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { origin in
-            if abs(origin.x - overlayGlobalOrigin.x) > 0.5 || abs(origin.y - overlayGlobalOrigin.y) > 0.5 {
-                overlayGlobalOrigin = origin
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .ignoresSafeArea()
@@ -316,8 +215,8 @@ private struct PlayerSongMenuOverlay: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .clipShape(shape)
-            .onChange(of: showsSources) { _, shown in
-                guard shown else { return }
+            .onChange(of: opened) { _, choice in
+                guard choice == .playFrom || choice == .more else { return }
                 // On a small screen the list opens below the fold: brought into view.
                 Task {
                     try? await Task.sleep(for: .milliseconds(120))
@@ -327,7 +226,7 @@ private struct PlayerSongMenuOverlay: View {
         }
     }
 
-    private static let listEnd = "playFrom.end"
+    private static let listEnd = "menu.end"
 
     private var panelRows: some View {
             VStack(spacing: 0) {
@@ -380,37 +279,193 @@ private struct PlayerSongMenuOverlay: View {
             .padding(.vertical, 8)
     }
 
+    private var canAdd: Bool {
+        (store.service.isSignedIn && !isOffline) || LocalPlaylistStore.isDeviceSong(song)
+    }
+
     @ViewBuilder
     private var menuContent: some View {
-        let canAdd = (store.service.isSignedIn && !isOffline) || LocalPlaylistStore.isDeviceSong(song)
-        // A music video only: the way back to the song.
-        let offersSong = song.isVideo && !player.isInParty && !isOffline
+        quickActions
+        FrostedMenuGroupDivider()
+        choice(.lockScreen, symbol: "star", label: "Lock Screen Style", value: settings.lockScreenStyle.menuLabel) {
+            ForEach(LockScreenStyle.allCases, id: \.self) { style in
+                option(style.menuLabel, picked: settings.lockScreenStyle == style) {
+                    settings.lockScreenStyle = style
+                    TrackLog.i("Player", "Lock Screen style: \(style.rawValue)", about: nil)
+                }
+            }
+        }
+        choice(.background, symbol: "circle.lefthalf.filled", label: "Background Style", value: settings.playerBackground.menuLabel) {
+            ForEach(PlayerBackground.allCases, id: \.self) { style in
+                option(style.menuLabel, picked: settings.playerBackground == style) {
+                    settings.playerBackground = style
+                    TrackLog.i("Player", "background style picked: \(style.rawValue)", about: nil)
+                }
+            }
+        }
+        // The moving colours have nothing sharp in them to blur.
+        if !settings.playerBackground.moves {
+            let blurs = settings.lyricsCanvasBlurRadius > 0
+            choice(.lyricsBlur, symbol: "drop.halffull", label: "Lyrics Background Blur", value: blurs ? "On" : L10n.off) {
+                option("On", picked: blurs) { settings.lyricsCanvasBlurRadius = AppSettings.defaultLyricsCanvasBlurRadius }
+                option(L10n.off, picked: !blurs) { settings.lyricsCanvasBlurRadius = 0 }
+            }
+        }
+        if let lyrics, settings.syncedLyrics { lyricsSource(lyrics) }
+        if let playFrom = player.playFrom, playFrom.isOffered(for: song) { playFromRows(playFrom) }
 
-        if offersSong {
+        FrostedMenuGroupDivider()
+        choice(.more, symbol: "ellipsis.circle", label: "More", value: nil) { moreRows }
+        Color.clear.frame(height: 1).id(Self.listEnd)
+    }
+
+    // MARK: The three at the top
+
+    private var quickActions: some View {
+        HStack(alignment: .top, spacing: 0) {
+            if canAdd {
+                quickAction("songActions.addToPlaylist", action: {
+                    onRequestDismiss(true) { app.router.present(.playlistPicker([song])) }
+                }) { quickLabel(symbol: AppSymbol.playlistAdd, "Add to\nplaylist") }
+            }
+            quickAction("songActions.addToQueue", action: {
+                onRequestDismiss(false) { player.addToQueue([song]) }
+            }) { quickLabel(symbol: AppSymbol.addToQueue, "Add to\nQueue") }
+            if !isOffline, let url = DetailText.shareURL(videoId: song.videoId) {
+                ShareLink(item: url, subject: Text(song.title)) { quickLabel(symbol: AppSymbol.share, L10n.share) }
+                    .buttonStyle(FrostedMenuRowButtonStyle())
+                    .accessibilityIdentifier("songActions.share")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 2)
+    }
+
+    private func quickAction<Content: View>(_ identifier: String, action: @escaping () -> Void,
+                                            @ViewBuilder label: () -> Content) -> some View {
+        Button(action: action, label: label)
+            .buttonStyle(FrostedMenuRowButtonStyle())
+            .accessibilityIdentifier(identifier)
+    }
+
+    private func quickLabel(symbol: String, _ text: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 21, weight: .regular))
+                .frame(height: 26)
+            Text(text)
+                .font(.app(size: 12.5))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+        }
+        .foregroundStyle(.white.opacity(0.92))
+        .frame(maxWidth: .infinity, alignment: .top)
+        .padding(.vertical, 7)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Lists that open in place
+
+    /// A row with its present value under its name; its list opens under it, and closes any other.
+    @ViewBuilder
+    private func choice<Options: View>(_ id: Choice, symbol: String, label: String, value: String?,
+                                       @ViewBuilder options: () -> Options) -> some View {
+        let isOpen = opened == id
+        VStack(spacing: 0) {
+            FrostedMenuRow(
+                symbol: symbol, label: label, subtitle: value,
+                trailingSymbol: isOpen ? "chevron.up" : "chevron.down",
+                identifier: "songActions.\(id)"
+            ) {
+                Haptics.shared.play(.select)
+                withAnimation(.snappy(duration: 0.26)) { opened = isOpen ? nil : id }
+            }
+            .background(Color.white.opacity(isOpen ? 0.05 : 0))
+            if isOpen { options().transition(.opacity) }
+        }
+    }
+
+    private func option(_ label: String, picked: Bool, action: @escaping () -> Void) -> some View {
+        FrostedMenuRow(symbol: nil, label: label, labelLines: 1, trailingSymbol: picked ? AppSymbol.check : nil,
+                       identifier: "songActions.option.\(label)") {
+            Haptics.shared.play(.select)
+            action()
+        }
+        .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+
+    private func lyricsSource(_ lyrics: LyricsSession) -> some View {
+        choice(.lyricsSource, symbol: "text.quote", label: "Lyrics Source",
+               value: lyrics.selectedSource?.label ?? lyrics.source.map { "Automatic · \($0.label)" } ?? "Automatic") {
+            ForEach(LyricsProviderRowState.orderedSources(settings.lyricsSourceOrder).filter {
+                $0 != .spicyLyrics || BetterLyricsConnection.shared.isConnected
+            }, id: \.self) { source in
+                let row = LyricsProviderRowState(source: source, state: lyrics.providerStates[source] ?? .notFetched,
+                                                 current: source == lyrics.source)
+                FrostedMenuRow(
+                    symbol: row.current ? AppSymbol.check : nil,
+                    label: source.label,
+                    labelLines: 1,
+                    value: row.current ? nil : row.status,
+                    isBusy: row.mark == .spinner,
+                    identifier: "songActions.lyrics.\(source.rawValue)"
+                ) {
+                    guard row.enabled else { return }
+                    Haptics.shared.play(.select)
+                    lyrics.selectProvider(source)
+                }
+                .accessibilityAddTraits(row.current ? .isSelected : [])
+            }
+        }
+    }
+
+    /// The sources this song can be played from.
+    private func playFromRows(_ playFrom: PlayFrom) -> some View {
+        choice(.playFrom, symbol: "arrow.left.arrow.right", label: "Play from", value: playFrom.playingName(of: song)) {
+            ForEach(playFrom.rows(for: song)) { row in
+                FrostedMenuRow(
+                    symbol: row.isPlaying ? AppSymbol.check : nil,
+                    label: row.name,
+                    labelLines: 1,
+                    value: row.note ?? row.label,
+                    isBusy: row.isBusy,
+                    identifier: "playFrom.\(row.id)"
+                ) {
+                    Haptics.shared.play(.select)
+                    playFrom.play(song, from: row.id)
+                }
+                .accessibilityAddTraits(row.isPlaying ? .isSelected : [])
+            }
+            if playFrom.isPicked(song) || playFrom.busy == PlayFrom.orderRow {
+                FrostedMenuRow(
+                    symbol: "arrow.uturn.backward",
+                    label: "Use my order",
+                    isBusy: playFrom.busy == PlayFrom.orderRow,
+                    identifier: "playFrom.useMyOrder"
+                ) {
+                    Haptics.shared.play(.select)
+                    playFrom.useMyOrder(for: song)
+                }
+            }
+        }
+    }
+
+    // MARK: More
+
+    @ViewBuilder
+    private var moreRows: some View {
+        // A music video only: the way back to the song.
+        if song.isVideo && !player.isInParty && !isOffline {
             FrostedMenuRow(symbol: AppSymbol.musicNote, label: L10n.convertToAudio) {
                 onRequestDismiss(false) {
                     Task { await player.switchVersion() }
                 }
             }
         }
-        if canAdd {
-            FrostedMenuRow(symbol: AppSymbol.playlistAdd, label: L10n.addToPlaylist, identifier: "songActions.addToPlaylist") {
-                onRequestDismiss(true) {
-                    app.router.present(.playlistPicker([song]))
-                }
-            }
-        }
-
-        if canAdd || offersSong { FrostedMenuGroupDivider() }
         FrostedMenuRow(symbol: AppSymbol.playNext, label: L10n.playNext, identifier: "songActions.playNext") {
             onRequestDismiss(false) { player.playNext([song]) }
         }
-        FrostedMenuRow(symbol: AppSymbol.addToQueue, label: L10n.addToQueue, identifier: "songActions.addToQueue") {
-            onRequestDismiss(false) { player.addToQueue([song]) }
-        }
         SongDownloadRow(song: song, isOffline: isOffline, accent: .white)
-
-        FrostedMenuGroupDivider()
         if let albumId {
             FrostedMenuRow(
                 symbol: AppSymbol.album,
@@ -448,8 +503,11 @@ private struct PlayerSongMenuOverlay: View {
         ) {
             withAnimation(.snappy(duration: 0.24)) { subPanel = .songInfo }
         }
-
-        FrostedMenuGroupDivider()
+        FrostedMenuRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, identifier: "songActions.lyricsOffset") {
+            onRequestDismiss(true) {
+                app.router.present(.lyricsOffset)
+            }
+        }
         // Not a row of the menu any more. A speed set in an earlier build still needs its way back.
         if player.settings.playbackSpeed != 1, !player.settings.pureAudio {
             FrostedMenuRow(
@@ -460,58 +518,6 @@ private struct PlayerSongMenuOverlay: View {
             ) {
                 withAnimation(.snappy(duration: 0.24)) { subPanel = .playbackSpeed }
             }
-        }
-        FrostedMenuRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, identifier: "songActions.lyricsOffset") {
-            onRequestDismiss(true) {
-                app.router.present(.lyricsOffset)
-            }
-        }
-        if let playFrom = player.playFrom, playFrom.isOffered(for: song) {
-            playFromRows(playFrom)
-        }
-    }
-
-    /// The last row and, under it, the sources: the menu above stays as it is.
-    @ViewBuilder
-    private func playFromRows(_ playFrom: PlayFrom) -> some View {
-        FrostedMenuRow(
-            symbol: "arrow.left.arrow.right",
-            label: "Play from",
-            value: showsSources ? nil : playFrom.playingName(of: song),
-            trailingSymbol: showsSources ? "chevron.up" : "chevron.down",
-            identifier: "songActions.playFrom"
-        ) {
-            Haptics.shared.play(.select)
-            withAnimation(.snappy(duration: 0.24)) { showsSources.toggle() }
-        }
-        .accessibilityValue(showsSources ? "Open" : playFrom.playingName(of: song) ?? "")
-        if showsSources {
-            ForEach(playFrom.rows(for: song)) { row in
-                FrostedMenuRow(
-                    symbol: row.isPlaying ? AppSymbol.check : nil,
-                    label: row.name,
-                    labelLines: 1,
-                    value: row.note ?? row.label,
-                    isBusy: row.isBusy,
-                    identifier: "playFrom.\(row.id)"
-                ) {
-                    Haptics.shared.play(.select)
-                    playFrom.play(song, from: row.id)
-                }
-                .accessibilityAddTraits(row.isPlaying ? .isSelected : [])
-            }
-            if playFrom.isPicked(song) || playFrom.busy == PlayFrom.orderRow {
-                FrostedMenuRow(
-                    symbol: "arrow.uturn.backward",
-                    label: "Use my order",
-                    isBusy: playFrom.busy == PlayFrom.orderRow,
-                    identifier: "playFrom.useMyOrder"
-                ) {
-                    Haptics.shared.play(.select)
-                    playFrom.useMyOrder(for: song)
-                }
-            }
-            Color.clear.frame(height: 1).id(Self.listEnd)
         }
     }
 
@@ -656,13 +662,13 @@ struct FrostedMenuRow: View {
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(label)
-                        .font(.system(size: 16, weight: .regular))
+                        .font(.app(size: 16, weight: .regular))
                         .foregroundStyle(ink.opacity(enabled ? 0.92 : 0.38))
                         .artworkInk(darkMenu: true)
                         .lineLimit(labelLines)
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.system(size: 13, weight: .regular))
+                            .font(.app(size: 13, weight: .regular))
                             .foregroundStyle(ink.opacity(enabled ? 0.58 : 0.30))
                             .artworkInk(darkMenu: true)
                             .lineLimit(1)
@@ -675,7 +681,7 @@ struct FrostedMenuRow: View {
                         .tint(ink)
                 } else if let value, !value.isEmpty {
                     Text(value)
-                        .font(.system(size: 14, weight: .regular))
+                        .font(.app(size: 14, weight: .regular))
                         .foregroundStyle((valueColor ?? ink.opacity(0.62)).opacity(enabled ? 1 : 0.38))
                         .lineLimit(1)
                 }
@@ -715,11 +721,11 @@ struct FrostedMenuLoadingRow: View {
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 1) {
                 Text(label)
-                    .font(.system(size: 16, weight: .regular))
+                    .font(.app(size: 16, weight: .regular))
                     .foregroundStyle(ink.opacity(0.45))
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 13, weight: .regular))
+                        .font(.app(size: 13, weight: .regular))
                         .foregroundStyle(ink.opacity(0.30))
                         .lineLimit(1)
                 }
@@ -748,84 +754,38 @@ struct FrostedMenuRowButtonStyle: ButtonStyle {
     }
 }
 
-/// Static CoreImage pre-blurred smoked-glass backdrop locked to window coordinates so opening or
-/// closing the menu fades smoothly with zero blur halo or background zoom.
-private struct MenuFrostedBackdrop: View {
-    @Environment(AppSettings.self) private var settings
-    let shape: RoundedRectangle
-    let origin: CGPoint
-    let overlayGlobalOrigin: CGPoint
-    let canvasSize: CGSize
-    let snapshot: BackdropSnapshot?
-    let artworkImage: UIImage?
-    let reduceBlur: Bool
+// MARK: - Names
 
-    var body: some View {
-        let veilOpacity: Double = settings.disableBlendEffects ? 0.70 : 0.56
+extension PlayerBackground {
+    var menuLabel: String {
+        switch self {
+        case .still: return "Still"
+        case .colors: return "Colors"
+        case .fluid: return "Fluid"
+        case .animated: return "Animated"
+        case .visualiser: return "Visualiser"
+        case .fill: return "Fill"
+        }
+    }
 
-        if reduceBlur {
-            shape.fill(Color(red: 0.11, green: 0.11, blue: 0.12).opacity(0.96))
-        } else {
-            Color.clear
-                .overlay(alignment: .topLeading) {
-                    Group {
-                        if let snapshot {
-                            Image(uiImage: snapshot.image)
-                                .resizable()
-                                .interpolation(.medium)
-                                .frame(width: snapshot.canvasSize.width, height: snapshot.canvasSize.height)
-                                .offset(
-                                    x: -(origin.x + overlayGlobalOrigin.x),
-                                    y: -(origin.y + overlayGlobalOrigin.y)
-                                )
-                        } else if let artworkImage {
-                            Image(uiImage: artworkImage)
-                                .resizable()
-                                .interpolation(.medium)
-                                .scaledToFill()
-                                .frame(width: canvasSize.width, height: canvasSize.height)
-                                .offset(x: -origin.x, y: -origin.y)
-                                .saturation(settings.disableBlendEffects ? 0 : 1.3)
-                                .blur(radius: 24, opaque: true)
-                        } else {
-                            Color(red: 0.08, green: 0.08, blue: 0.09)
-                        }
-                    }
-                    .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
-                }
-                .overlay {
-                    shape.fill(Color(red: 0.11, green: 0.11, blue: 0.12).opacity(veilOpacity))
-                }
-                .clipShape(shape)
+    var detail: String {
+        switch self {
+        case .still: return "The song's cover, blurred. It doesn't move."
+        case .colors: return "The cover's main colours, moving slowly"
+        case .fluid: return "The cover's strongest colours, flowing"
+        case .animated: return "The song's video clip. Songs without one show Still."
+        case .visualiser: return "Colours that swell with the beat. Songs played untouched only flow."
+        case .fill: return "The cover from edge to edge"
         }
     }
 }
 
-private struct MenuHostWindowFinder: UIViewRepresentable {
-    let onWindow: (UIWindow?) -> Void
-
-    func makeUIView(context: Context) -> WindowProbeView {
-        let view = WindowProbeView()
-        view.isHidden = true
-        view.isUserInteractionEnabled = false
-        view.onWindow = onWindow
-        return view
-    }
-
-    func updateUIView(_ uiView: WindowProbeView, context: Context) {
-        uiView.onWindow = onWindow
-        if let window = uiView.window {
-            DispatchQueue.main.async { onWindow(window) }
-        }
-    }
-
-    final class WindowProbeView: UIView {
-        var onWindow: ((UIWindow?) -> Void)?
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            let current = window
-            DispatchQueue.main.async { [onWindow] in onWindow?(current) }
+extension LockScreenStyle {
+    var menuLabel: String {
+        switch self {
+        case .canvas: return "Video clip"
+        case .cover: return "Big cover"
+        case .small: return "Small cover"
         }
     }
 }

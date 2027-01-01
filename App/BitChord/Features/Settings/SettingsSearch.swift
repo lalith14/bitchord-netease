@@ -53,10 +53,9 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case pureAudio, preferMusicOnly, loudnessNormalization, loudnessOffOnSpeaker, crossfade, automix,
          automixPerformance, skipSilence, hapticFeedback, musicHaptics, sleepTimerFadeOut, bluetoothAutoPlay, spatialAudio, equalizer
     // Appearance
-    case driftingBackdrop, bassPulse, backdropLowPower
     case hideLibraryArtists, hideLibrarySubscriptions, hideLibraryPodcasts
     case theme, pureBlack, appFont, reduceAnimation, liquidGlass, glassPerformance, progressiveBlur, reduceDynamicBlur, disableBlendEffects, showListenTogetherButton,
-         fullScreenCoverArt, portraitCoverArt, fullScreenDetailCover, showTotalDuration, playerTheme,
+         fullScreenCoverArt, fullScreenDetailCover, showTotalDuration, playerBackground, lockScreenStyle,
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, lyricsCanvasBlur, disableArtistVideo,
          artistSignatures, signatureAPIURL, syncedLyrics, hideLyricsPreview, lyricsBlur, lyricsCharacterSync, lyricsSources
     // Content Preferences
@@ -79,7 +78,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // About
     case about
     // Advanced
-    case smartVersionAlignment, showBestPart, showNerdStats, appAnalytics, appIcon, keepDiagnosticLog, smoothnessLog, shareDiagnosticLog
+    case smartVersionAlignment, showBestPart, appAnalytics, appIcon, keepDiagnosticLog, smoothnessLog, shareDiagnosticLog
 }
 
 /// The pages opened from the Settings hub, grouped by what they're for (the "clean iOS list"
@@ -170,7 +169,6 @@ struct SettingsVisibility: Hashable {
     var automix = false
     /// The player uses a centered sleeve in wide iPad windows regardless of the saved preference.
     var fullScreenCoverArt = true
-    var fullBleedArtwork = true
     /// The cellular and Spotify rows only mean something while animated covers are on.
     var animatedCanvas = true
     var artistSignatures = false
@@ -243,11 +241,8 @@ enum SettingsCatalog {
             row(.theme, L10n.theme, "dark mode", "light mode"),
             row(.pureBlack, SettingsWords.pureBlackTitle, SettingsWords.pureBlackSubtitle, "oled", "black", "amoled", "nero", "dark"),
             row(.appFont, L10n.appFont, L10n.fontDefault, L10n.fontLegacy, "font", "typography", "weight", "text"),
-            row(.playerTheme, L10n.playerTheme, L10n.legacyMeshGradient, L10n.playerThemeSimple, L10n.playerThemeDefault, L10n.playerThemeLegacy,
-                "player", "background", "mesh", "gradient", "legacy", "simple", "blur"),
-            row(.driftingBackdrop, SettingsWords.driftTitle, SettingsWords.driftSubtitle, "backdrop", "background", "moving", "drift", "liquid"),
-            row(.bassPulse, SettingsWords.bassPulseTitle, SettingsWords.bassPulseSubtitle, "bass", "beat", "pulse", "swell", sub: true),
-            row(.backdropLowPower, SettingsWords.backdropLowPowerTitle, SettingsWords.backdropLowPowerSubtitle, "low power", "battery", sub: true),
+            row(.playerBackground, "Player background", "player", "background", "still", "colors", "colours", "fluid", "animated", "visualiser", "fill", "blur", "moving"),
+            row(.lockScreenStyle, "Lock Screen style", "lock screen", "cover", "clip", "video", "canvas"),
             row(.reduceAnimation, L10n.reduceAnimation, "motion"),
             row(.liquidGlass, L10n.liquidGlass, L10n.liquidGlassSubtitle, "glass", "frosted", "blur", "performance"),
             row(.progressiveBlur, L10n.tr("progressive_blur"), "glass", "blur", "status bar", "scroll"),
@@ -259,10 +254,7 @@ enum SettingsCatalog {
             appearance.insert(row(.glassPerformance, L10n.tr("glass_performance"), "glass", "performance", "frosted"), at: index + 1)
         }
         if v.fullScreenCoverArt {
-            appearance.append(row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player", "portrait", "4:3", "3:4"))
-            if v.fullBleedArtwork {
-                appearance.append(row(.portraitCoverArt, SettingsWords.portraitCoverTitle, SettingsWords.portraitCoverSubtitle, "4:3", "3:4", "portrait", "artwork", "cover", sub: true))
-            }
+            appearance.append(row(.fullScreenCoverArt, SettingsWords.bigCoverTitle, SettingsWords.bigCoverSubtitle, "artwork", "player", "landscape", "sideways"))
         }
         appearance += [
             row(.fullScreenDetailCover, L10n.fullScreenDetailCover, "artwork", "album", "playlist", "cover"),
@@ -307,7 +299,7 @@ enum SettingsCatalog {
         let playbackMore = pick(playback, [.sleepTimerFadeOut, .bluetoothAutoPlay, .hapticFeedback, .musicHaptics])
         let lookRows = pick(appearance, [.theme, .pureBlack, .appFont, .fullScreenDetailCover])
         let motionRows = pick(appearance, [.liquidGlass, .glassPerformance, .progressiveBlur, .reduceAnimation, .reduceDynamicBlur, .disableBlendEffects])
-        let playerRows = pick(appearance, [.playerTheme, .driftingBackdrop, .bassPulse, .backdropLowPower, .fullScreenCoverArt, .portraitCoverArt, .showTotalDuration, .showListenTogetherButton])
+        let playerRows = pick(appearance, [.playerBackground, .lockScreenStyle, .fullScreenCoverArt, .showTotalDuration, .showListenTogetherButton])
         let coverRows = pick(appearance, [.animatedCoverArt, .animatedCoverCellular, .spotifyCanvas, .lyricsCanvasBlur,
                                           .disableArtistVideo, .artistSignatures, .signatureAPIURL])
         let lyricsRows = pick(appearance, [.syncedLyrics, .hideLyricsPreview, .lyricsBlur, .lyricsCharacterSync, .lyricsSources])
@@ -383,7 +375,6 @@ enum SettingsCatalog {
                 row(.keepScreenOn, L10n.keepScreenOn, L10n.keepScreenOnSubtitle,
                     "awake", "display", "timeout", "auto-lock", "auto lock", "autolock", "player"),
                 row(.showBestPart, "Best Part button", "best part", "chorus", "skip", "replayed", "highlight"),
-                row(.showNerdStats, L10n.showNerdStats, "stats for nerds", "debug", "bitrate", "codec"),
             ]),
             group("animatedCovers", .nowPlaying, "Animated covers and artists", coverRows),
             group("lyrics", .nowPlaying, "Lyrics", lyricsRows),

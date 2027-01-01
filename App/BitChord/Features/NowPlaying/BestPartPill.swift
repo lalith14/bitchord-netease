@@ -3,114 +3,28 @@ import BitChordCore
 import Playback
 import SwiftUI
 
-/// Bottom-center overlay on the player sleeve holding the Best Part pill and optional Nerd Stats.
-///
-/// With `statsBelow` (the square cover on a phone's player) the stats line leaves the cover for a
-/// fixed line just under it, which neither scales with the cover's play/pause pose nor comes and
-/// goes while a song loads: "Reading audio…" holds its place until the stream is measured. On the
-/// cover it sat over the picture and popped in and out, which looked unsettled.
+/// The Best Part pill on the cover's foot, where that is switched on.
 struct ArtworkFootOverlay: View {
     let song: Song
     let model: NowPlayingModel
     let rect: CGRect
     let pose: ArtworkPose
     let visible: Bool
-    var statsBelow = false
 
-    @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
 
-    /// The Color theme always shows the stats line, as the owner asked: the quality is part of the
-    /// look there, not a debug extra.
-    private var showsStats: Bool {
-        settings.showNerdStats || settings.playerTheme == .coverColor
-    }
-
-    private var statsLine: String? {
-        PlayerNerdStatsText.line(PlayerQuality.snapshot(player: player))
-    }
-
     var body: some View {
-        if visible {
-            ZStack {
-                onCover
-                if statsBelow && showsStats {
-                    PlayerStatsLineBelow(song: song, line: statsLine) { model.sheet = .pipeline }
-                        .frame(width: rect.width + 40, height: PlayerStatsLineBelow.height)
-                        .position(x: rect.midX, y: rect.maxY + 2 + PlayerStatsLineBelow.height / 2)
-                        .dockStats()
-                }
-            }
-            // It doesn't travel with the cover to the lyrics or the queue: out before the cover
-            // has moved, back once it has landed.
-            .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.32)),
-                                    removal: .opacity.animation(.linear(duration: 0.05))))
-        }
-    }
-
-    @ViewBuilder
-    private var onCover: some View {
-        let statsOnCover = showsStats && !statsBelow
-        if settings.showBestPart || statsOnCover {
-            VStack(spacing: 4) {
-                if settings.showBestPart {
-                    BestPartPill(song: song, model: model)
-                        .padding(.bottom, statsOnCover ? 0 : 12)
-                }
-                if statsOnCover {
-                    PlayerNerdStatsOverlay(
-                        statsLine: statsLine,
-                        automixLine: PlayerNerdStatsText.automixLine(
-                            smartFadeEnabled: settings.effectiveAutomix,
-                            inParty: model.party.inParty,
-                            song: song
-                        ),
-                        onTap: { model.sheet = .pipeline }
-                    )
-                }
-            }
-            .frame(width: rect.width, height: rect.height, alignment: .bottom)
-            .scaleEffect(pose.scale)
-            .modifier(ArtworkPosition(x: rect.midX, y: rect.midY, offset: pose.offset))
-            .dockStats()
-        }
-    }
-}
-
-/// The stats line in its own fixed place under the cover. Logs, once per song, what it showed and
-/// how long after the song came up the measured figures replaced "Reading audio…".
-struct PlayerStatsLineBelow: View {
-    static let height: CGFloat = 16
-
-    let song: Song
-    let line: String?
-    let onTap: () -> Void
-
-    @State private var shownSince = Date()
-    @State private var loggedFor: String?
-
-    var body: some View {
-        Button(action: onTap) {
-            Text(line ?? "Reading audio…")
-                .font(.caption2.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(line == nil ? 0.45 : 0.72))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .animation(.easeInOut(duration: 0.25), value: line)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("nowPlaying.nerdStats")
-        .accessibilityHint("Shows the full audio details")
-        .onChange(of: song.videoId, initial: true) { _, _ in shownSince = Date() }
-        .onChange(of: line, initial: true) { _, now in
-            guard let now, loggedFor != song.videoId else { return }
-            loggedFor = song.videoId
-            let wait = Date().timeIntervalSince(shownSince)
-            TrackLog.d("Player", String(format: "stats line under the cover for '%@': %@ (measured %.1f s after the song came up)",
-                                        song.title, now, wait), about: song.videoId)
+        if visible, settings.showBestPart {
+            BestPartPill(song: song, model: model)
+                .padding(.bottom, 12)
+                .frame(width: rect.width, height: rect.height, alignment: .bottom)
+                .scaleEffect(pose.scale)
+                .modifier(ArtworkPosition(x: rect.midX, y: rect.midY, offset: pose.offset))
+                .dockStats()
+                // It doesn't travel with the cover to the lyrics or the queue: out before the cover
+                // has moved, back once it has landed.
+                .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.32)),
+                                        removal: .opacity.animation(.linear(duration: 0.05))))
         }
     }
 }
