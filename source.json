@@ -15,13 +15,23 @@
       "localizedDescription": "Listen on iPhone and iPad with synced lyrics, offline downloads and Listen Together rooms. Import local tracks from Files or connect to your SMB and WebDAV music libraries.",
       "iconURL": "https://raw.githubusercontent.com/lalith14/bitchord-netease/main/docs/assets/bitchord-icon-192.png",
       "version": "1.9.0",
-      "versionDate": "2027-01-01T16:17:28Z",
-      "versionDescription": "What's new in this build:\n• JioSaavn no longer plays the a cappella version when you picked the normal song.\n• The whole app uses a new font, Figtree. Tamil text keeps the iPhone's own font.\n• The player is rebuilt: bigger cover, the lyric line under it, and shuffle and repeat beside the controls.\n• Six backgrounds in the three-dots menu: Still, Colors, Fluid, Animated, Visualiser and Fill.\n• Tap the cover and it floats on its own. Drag to tilt it, pull down to close.\n• The real audio format shows between the two times, and the High quality and Lossless labels are gone from the player.\n• Animated shows Spotify's own clips once you sign in under Settings, Now Playing and lyrics. Apple Music's tall clips come next.\n• The background melts from one song's colours into the next, without a dark blink.\n\nVersion 1.9.0 (7): BitChord 1.9.0 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
-      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.9.0-7-0920908/BitChordN-1.9.0-7-0920908.ipa",
-      "size": 46366177,
-      "sha256": "09bb81fe2c4bc5f0ea62fb7f3806466176456a4703bfc1257079fa298ecacb9d",
+      "versionDate": "2027-01-01T17:14:41Z",
+      "versionDescription": "What's new in this build:\n• The Still, Colors, Fluid and Fill backgrounds now match Spotify's closely. Songs without a clip show Fill when Animated is picked.\n• Touching the big cover only tilts it. The corners no longer stretch.\n• The line being sung shows under the cover, on up to two rows. Turn it off in Settings, Now Playing and lyrics, and the cover gets bigger.\n• Tapping the song's name opens its album. The \"?\" beside it is gone.\n• \"Lyrics by\" and \"Change\" are gone from the lyrics page. The three dots still change the source.\n\nVersion 1.9.0 (8): BitChord 1.9.0 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
+      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.9.0-8-1620d08/BitChordN-1.9.0-8-1620d08.ipa",
+      "size": 46402797,
+      "sha256": "eb2c13bc063fb40def49501b745e6f379dc3979b3778cc82fb1e3c8ef96c1413",
       "minOSVersion": "17.0",
       "versions": [
+        {
+          "version": "1.9.0",
+          "buildVersion": "8",
+          "date": "2027-01-01T17:14:41Z",
+          "localizedDescription": "What's new in this build:\n• The Still, Colors, Fluid and Fill backgrounds now match Spotify's closely. Songs without a clip show Fill when Animated is picked.\n• Touching the big cover only tilts it. The corners no longer stretch.\n• The line being sung shows under the cover, on up to two rows. Turn it off in Settings, Now Playing and lyrics, and the cover gets bigger.\n• Tapping the song's name opens its album. The \"?\" beside it is gone.\n• \"Lyrics by\" and \"Change\" are gone from the lyrics page. The three dots still change the source.\n\nVersion 1.9.0 (8): BitChord 1.9.0 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
+          "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.9.0-8-1620d08/BitChordN-1.9.0-8-1620d08.ipa",
+          "size": 46402797,
+          "sha256": "eb2c13bc063fb40def49501b745e6f379dc3979b3778cc82fb1e3c8ef96c1413",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.9.0",
           "buildVersion": "7",
