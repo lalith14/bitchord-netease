@@ -285,6 +285,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var audioSession: AudioSessionControlling?
     #endif
     @ObservationIgnored var resumeAfterInterruption = false
+    /// Paused by a call, Siri or an alarm, and about to play on once it is over.
+    public var waitsOutInterruption: Bool { resumeAfterInterruption }
     /// Only queue restoration and losing an active output allow a Bluetooth resume.
     @ObservationIgnored var canResumeOnBluetooth = false
 

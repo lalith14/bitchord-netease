@@ -39,6 +39,8 @@ final class LiveActivityController {
     private var isClosing = false
     /// iOS didn't answer in time while closing, and isn't waited for again in the same closing.
     private var gaveUpClosing = false
+    /// Said once that iOS won't start a card for an app out of sight, until one is started again.
+    private var saidNoStart = false
     private var workerTask: Task<Void, Never>?
     #endif
 
@@ -245,11 +247,26 @@ final class LiveActivityController {
 
     /// The app is open again, so iOS takes updates again: sends what it refused meanwhile. Nothing
     /// else would before the next change of song, and the card went on showing the old one.
-    func appBecameActive() {
+    /// `playing` is what plays now, nil while nothing does.
+    func appBecameActive(playing: NowPlayingSnapshot?) {
         #if canImport(ActivityKit)
         isClosing = false
         gaveUpClosing = false
-        guard #available(iOS 17.0, *), settings.liveActivityEnabled, desiredUpdate == nil,
+        guard #available(iOS 17.0, *) else { return }
+        if currentActivity == nil, desiredUpdate == nil, workerTask == nil {
+            let found = Activity<PlaybackLiveActivityAttributes>.activities.filter(Self.isUp)
+            if playing == nil, !found.isEmpty {
+                TrackLog.w("LiveActivity", "\(found.count) card(s) were still up from before, with nothing playing; taking them down", about: nil)
+                schedule(.end)
+                return
+            }
+            if let playing, found.isEmpty, settings.liveActivityEnabled, dismissedVideoId != playing.videoId {
+                TrackLog.i("LiveActivity", "app open again with music playing and no card up; starting one", about: playing.videoId)
+                sync(snapshot: playing, hasVerifiedArtwork: false, artworkJustSaved: false)
+                return
+            }
+        }
+        guard settings.liveActivityEnabled, desiredUpdate == nil,
               let state = lastPushedState, let activity = currentActivity,
               activity.activityState == .active || activity.activityState == .stale else { return }
         let held = activity.content.state
@@ -273,8 +290,9 @@ final class LiveActivityController {
     ///
     /// The app is gone as soon as `applicationWillTerminate` returns, so a card ended by a task left
     /// running stayed on the Lock Screen with no app behind it. Waited for here on another thread's
-    /// work, up to two of the five seconds iOS gives.
-    func endAllBeforeClosing() {
+    /// work, up to three of the five seconds iOS gives. Call it with the music already stopped: iOS
+    /// takes a moment to see that, so a card still up is asked for again.
+    func endAllBeforeClosing(wasPlaying: Bool) {
         #if canImport(ActivityKit)
         guard #available(iOS 17.0, *) else { return }
         isClosing = true
@@ -283,25 +301,77 @@ final class LiveActivityController {
         workerTask?.cancel()
         currentActivity = nil
         lastPushedState = nil
-        let count = Activity<PlaybackLiveActivityAttributes>.activities.count
+        let count = Activity<PlaybackLiveActivityAttributes>.activities.filter(Self.isUp).count
         guard count > 0, !gaveUpClosing else { return }
         let started = ContinuousClock.now
         let done = DispatchSemaphore(value: 0)
+        let outcome = LockedValue<(left: Int, tries: Int)>((count, 0))
         Task.detached(priority: .userInitiated) {
-            for activity in Activity<PlaybackLiveActivityAttributes>.activities {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
+            outcome.value = await Self.endAll(tries: 6)
             done.signal()
         }
-        let ended = done.wait(timeout: .now() + 2) == .success
-        gaveUpClosing = !ended
-        if ended {
-            TrackLog.i("LiveActivity", "closing: \(count) card(s) taken down in \(TrackLog.ms(since: started)) ms", about: nil)
+        let answered = done.wait(timeout: .now() + 3) == .success
+        let (left, tries) = outcome.value
+        gaveUpClosing = !answered || left > 0
+        let doing = wasPlaying ? "music was playing and was stopped first" : "music was paused"
+        if answered, left == 0 {
+            TrackLog.i("LiveActivity", "closing: \(count) card(s) gone after \(tries) tries, \(TrackLog.ms(since: started)) ms (\(doing))", about: nil)
         } else {
-            TrackLog.w("LiveActivity", "closing: iOS hadn't taken \(count) card(s) down after 2 s", about: nil)
+            TrackLog.w("LiveActivity", "closing: " + (answered ? "iOS still shows \(left) card(s) after \(tries) tries" : "iOS gave no answer in 3 s")
+                + " (\(doing))", about: nil)
         }
         #endif
     }
+
+    /// Whether a card is up now.
+    var hasCard: Bool {
+        #if canImport(ActivityKit)
+        guard #available(iOS 17.0, *) else { return false }
+        return Activity<PlaybackLiveActivityAttributes>.activities.contains(where: Self.isUp)
+        #else
+        return false
+        #endif
+    }
+
+    /// The song has been paused for `seconds` with the app out of sight: the card goes now, as the app
+    /// is about to be put to sleep and can't do it then.
+    func takeDownWhilePaused(after seconds: TimeInterval) async {
+        #if canImport(ActivityKit)
+        guard #available(iOS 17.0, *) else { return }
+        desiredUpdate = nil
+        currentActivity = nil
+        lastPushedState = nil
+        let (left, tries) = await Self.endAll(tries: 4)
+        let waited = "paused for \(Int(seconds)) s with the app out of sight"
+        if left == 0 {
+            TrackLog.i("LiveActivity", "\(waited): card taken down, so closing the app leaves none behind (\(tries) tries)", about: nil)
+        } else {
+            TrackLog.w("LiveActivity", "\(waited): iOS still shows \(left) card(s) after \(tries) tries", about: nil)
+        }
+        #endif
+    }
+
+    #if canImport(ActivityKit)
+    @available(iOS 17.0, *)
+    private nonisolated static func isUp(_ activity: Activity<PlaybackLiveActivityAttributes>) -> Bool {
+        activity.activityState == .active || activity.activityState == .stale
+    }
+
+    /// Ends every card, asking again for those still up. Returns how many are left.
+    @available(iOS 17.0, *)
+    private nonisolated static func endAll(tries: Int) async -> (left: Int, tries: Int) {
+        var left = 0
+        for attempt in 1...max(tries, 1) {
+            for activity in Activity<PlaybackLiveActivityAttributes>.activities where isUp(activity) {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            left = Activity<PlaybackLiveActivityAttributes>.activities.filter(isUp).count
+            if left == 0 { return (0, attempt) }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return (left, max(tries, 1))
+    }
+    #endif
 
     #if canImport(ActivityKit)
     private static let routineRefresh: TimeInterval = 60
@@ -359,7 +429,11 @@ final class LiveActivityController {
         do {
             try await performApply(desired)
         } catch {
-            TrackLog.w("LiveActivity", "Live Activity update failed: \(error.localizedDescription)")
+            // Out of sight, every song would say so again.
+            guard !saidNoStart else { return }
+            saidNoStart = true
+            TrackLog.w("LiveActivity", "Live Activity update failed: \(error.localizedDescription)"
+                + (UIApplication.shared.applicationState == .active ? "" : "; the card comes back when the app is opened"))
         }
     }
 
@@ -421,6 +495,7 @@ final class LiveActivityController {
         )
         currentActivity = activity
         lastPushedState = state
+        saidNoStart = false
         TrackLog.i("LiveActivity", "Live Activity started with iOS's player layout (build 29): 62-point cover, "
             + "17-point song and artist, wave mark, 6-point bar, big buttons; Lock Screen card on grey glass",
                    about: state.videoId)

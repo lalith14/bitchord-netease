@@ -421,6 +421,8 @@ final class AppModel {
     @ObservationIgnored private var observers: [PlaybackEventObserver] = []
     @ObservationIgnored private var widgetObserver: WidgetSnapshotObserver?
     @ObservationIgnored private var liveActivityController: LiveActivityController?
+    /// Taking the Live Activity down a little after a pause, while the app is out of sight.
+    @ObservationIgnored private var pausedCardTask: Task<Void, Never>?
     @ObservationIgnored private var trackers: [ChangeTracker] = []
     @ObservationIgnored private var outputRouteTask: Task<Void, Never>?
     @ObservationIgnored private var addonRestTask: Task<Void, Never>?
@@ -1067,12 +1069,17 @@ final class AppModel {
     /// Stops playback, deactivates the audio session, and returns widgets/Live Activities to idle when the app is terminated.
     func handleTermination() {
         LastRun.shared.note(isPlaying: false, closed: true)
-        // First: nothing after it may keep it from being done.
-        liveActivityController?.endAllBeforeClosing()
-        streamFacts.flushLoudness()
+        pausedCardTask?.cancel()
         let needsWidgetReset = hasActiveWidgetSession || NowPlayingSnapshot.load() != nil
         hasActiveWidgetSession = false
+        // The music first: iOS refuses every change to the card, its removal included and without a
+        // word, from an app that is in the background only to play.
+        let wasPlaying = player.playWhenReady
         player.stopPlaybackForIdle()
+        let closing = UIApplication.shared.beginBackgroundTask(withName: "closing")
+        liveActivityController?.endAllBeforeClosing(wasPlaying: wasPlaying)
+        if closing != .invalid { UIApplication.shared.endBackgroundTask(closing) }
+        streamFacts.flushLoudness()
         if #available(iOS 18.0, *) {
             PlayerControlState.publishPlayback(false)
             PlayerControlState.publishTimer(of: player)
@@ -1087,7 +1094,8 @@ final class AppModel {
 
     /// Runs `work` with iOS asked not to suspend the app meanwhile. The time is handed back as soon as
     /// it is done, or when iOS wants it back first: an app that keeps it past then is closed.
-    private func keepingTheAppAwake(_ name: String, _ work: @escaping @MainActor @Sendable () async -> Void) {
+    @discardableResult
+    private func keepingTheAppAwake(_ name: String, _ work: @escaping @MainActor @Sendable () async -> Void) -> Task<Void, Never> {
         let token = LockedValue<UIBackgroundTaskIdentifier>(.invalid)
         let end: @MainActor @Sendable () -> Void = {
             let current = token.value
@@ -1099,14 +1107,39 @@ final class AppModel {
             TrackLog.i("Activation", "iOS wanted its background time back before '\(name)' was done; handed back", about: nil)
             MainActor.assumeIsolated { end() }
         }
-        Task { @MainActor in
+        return Task { @MainActor in
             await work()
             end()
         }
     }
 
+    /// How long a paused song keeps its Live Activity once the app is out of sight.
+    private static let pausedCardStays: TimeInterval = 20
+
+    /// Paused and out of sight, the app is put to sleep within half a minute, and swiped away while it
+    /// sleeps it is never told: the card stayed behind. So it comes down while the app still can do
+    /// it. Once per pause; playing again or opening the app calls it off.
+    private func takeCardDownAfterPause() {
+        pausedCardTask?.cancel()
+        pausedCardTask = nil
+        guard let liveActivityController, liveActivityController.hasCard,
+              !player.playWhenReady, !player.engine.waitsOutInterruption else { return }
+        pausedCardTask = keepingTheAppAwake("card-after-pause") { [weak self] in
+            let wait = min(Self.pausedCardStays, max(3, UIApplication.shared.backgroundTimeRemaining - 6))
+            guard (try? await Task.sleep(for: .seconds(wait))) != nil, let self,
+                  !self.player.playWhenReady, !self.player.engine.waitsOutInterruption,
+                  UIApplication.shared.applicationState == .background else { return }
+            await self.liveActivityController?.takeDownWhilePaused(after: wait)
+        }
+    }
+
     private func playbackIntentChanged(_ playing: Bool) {
         LastRun.shared.note(isPlaying: playing)
+        if playing {
+            pausedCardTask?.cancel()
+        } else if UIApplication.shared.applicationState == .background {
+            takeCardDownAfterPause()
+        }
         if playing {
             let becameActive = !hasActiveWidgetSession
             hasActiveWidgetSession = true
@@ -1153,7 +1186,8 @@ final class AppModel {
         if started { playbackDiagnostics.configure(self, active: isInForeground) }
         if phase == .inactive { streamFacts.flushLoudness() }
         if phase == .active {
-            liveActivityController?.appBecameActive()
+            pausedCardTask?.cancel()
+            liveActivityController?.appBecameActive(playing: player.playWhenReady ? WidgetSnapshotObserver.snapshot(of: player) : nil)
             playbackStartupObserver?.cancel()
             playbackStartupObserver = nil
             endPlaybackStartup()
@@ -1192,6 +1226,7 @@ final class AppModel {
                 downloads.appDidEnterBackground()
             }
             didEnterBackground()
+            takeCardDownAfterPause()
         }
     }
 
