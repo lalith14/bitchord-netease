@@ -348,26 +348,6 @@ struct QueueNoticeOverlay: View {
     }
 }
 
-/// Blurred, dimmed artwork filling a page's background (ArtworkBackdrop.kt), for Now Playing and
-/// page headers.
-struct ArtworkBackdrop: View {
-    let artwork: String?
-    var blurRadius: CGFloat = 60
-    var dim: Double = 0.35
-
-    var body: some View {
-        GeometryReader { proxy in
-            ArtworkImage(artwork, pixels: ArtworkSize.header, cornerRadius: 0)
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .blur(radius: blurRadius, opaque: true)
-                .overlay(Color.black.opacity(dim))
-                .clipped()
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
-}
-
 /// Real UIKit backdrop blur scrubbed to partial intensity so underlying colors shine through
 /// cleanly without inheriting UIKit's opaque dark-mode grey system material tint.
 struct ScrubbedBlurView: UIViewRepresentable {

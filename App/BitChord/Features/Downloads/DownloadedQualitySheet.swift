@@ -363,34 +363,6 @@ struct AudioSpecsDetailRows: View {
     }
 }
 
-/// Inline sub-panel in the song actions menu showing detailed audio specs for a track.
-struct AudioQualityPanel: View {
-    let specs: DownloadedAudioSpecs
-    var sourceLabel: String?
-    var labelColor: Color = .secondary
-    var valueColor: Color = .primary
-    var dividerColor: Color = Color(.separator)
-    let onBack: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SheetPanelHeader(title: "Audio Quality", subtitle: specs.tier.rawValue, onBack: onBack)
-            SheetDivider(color: dividerColor)
-            VStack(alignment: .leading, spacing: 12) {
-                QualityTierBadge(tier: specs.tier, label: specs.shortBadge ?? specs.tier.shortLabel)
-                AudioSpecsDetailRows(
-                    specs: specs,
-                    sourceLabel: sourceLabel,
-                    labelColor: labelColor,
-                    valueColor: valueColor
-                )
-            }
-            .padding(.horizontal, AppTheme.gutter)
-            .padding(.vertical, 14)
-        }
-    }
-}
-
 /// Compact pill badge used both in the Audio Quality breakdown sheet and LocalSongRow.
 struct QualityTierBadge: View {
     let tier: DownloadedQualityTier

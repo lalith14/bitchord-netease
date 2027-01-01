@@ -60,8 +60,6 @@ enum L10n {
     static func addonBlockedWatch(_ a1: String) -> String { String(format: tr("addon_blocked_watch"), locale: LanguageBundle.locale, a1) }
     /// Paste the addon’s URL — either its root or its manifest.json. BitChord reads what it can search and 
     static var addonUrlDescription: String { tr("addon_url_description") }
-    /// Advanced & experimental options
-    static var advancedOptions: String { tr("advanced_options") }
     /// After this song
     static var afterThisSong: String { tr("after_this_song") }
     /// album
@@ -306,8 +304,6 @@ enum L10n {
     static var connected: String { tr("connected") }
     /// Connected, presence off
     static var connectedPresenceOff: String { tr("connected_presence_off") }
-    /// Content Preferences
-    static var contentPreferences: String { tr("content_preferences") }
     /// Next Track
     static var controlNextTrack: String { tr("control_next_track") }
     /// Play/Pause
@@ -324,8 +320,6 @@ enum L10n {
     static var convertingToAudio: String { tr("converting_to_audio") }
     /// Copy code
     static var copyCode: String { tr("copy_code") }
-    /// Copy log
-    static var copyLog: String { tr("copy_log") }
     /// Could not create the picture
     static var couldntDrawPicture: String { tr("couldnt_draw_picture") }
     /// Couldn't find %1$s
@@ -643,8 +637,6 @@ enum L10n {
     static var fontLegacySubtitle: String { tr("font_legacy_subtitle") }
     /// French
     static var french: String { tr("french") }
-    /// Full-screen cover art
-    static var portraitCoverArt: String { tr("portrait_cover_art") }
 
     static var fullScreenCoverArt: String { tr("full_screen_cover_art") }
     /// Fills the player and offers a portrait cover for the Lock Screen on supported iPhones
@@ -1089,10 +1081,6 @@ enum L10n {
     static func loudnessTargetValue(_ a1: String) -> String { String(format: tr("loudness_target_value"), locale: LanguageBundle.locale, a1) }
     /// Low
     static var low: String { tr("low") }
-    /// These lyrics are already in %1$s
-    static func lyricsAlreadyInLanguage(_ a1: String) -> String { String(format: tr("lyrics_already_in_language"), locale: LanguageBundle.locale, a1) }
-    /// These lyrics already use Latin characters
-    static var lyricsAlreadyRomanized: String { tr("lyrics_already_romanized") }
     /// Lyrics by %1$s
     static func lyricsBy(_ a1: String) -> String { String(format: tr("lyrics_by"), locale: LanguageBundle.locale, a1) }
     /// Lyrics canvas blur
@@ -1125,10 +1113,6 @@ enum L10n {
     static var lyricsProviderNotFetched: String { tr("lyrics_provider_not_fetched") }
     /// Lyrics not found
     static var lyricsProviderNotFound: String { tr("lyrics_provider_not_found") }
-    /// Romanization is unavailable for these lyrics
-    static var lyricsRomanizationUnavailable: String { tr("lyrics_romanization_unavailable") }
-    /// Romanized pronunciation
-    static var lyricsRomanized: String { tr("lyrics_romanized") }
     /// Lyrics from this file
     static var lyricsSavedWithDownload: String { tr("lyrics_saved_with_download") }
     /// Share lyrics
@@ -1151,10 +1135,6 @@ enum L10n {
     static var lyricsSources: String { tr("lyrics_sources") }
     /// Sources are tried in this order. Drag to reorder them. The first source with lyrics wins unless syll
     static var lyricsSourcesOrder: String { tr("lyrics_sources_order") }
-    /// Translated to %1$s
-    static func lyricsTranslatedTo(_ a1: String) -> String { String(format: tr("lyrics_translated_to"), locale: LanguageBundle.locale, a1) }
-    /// Translation is unavailable right now
-    static var lyricsTranslationUnavailable: String { tr("lyrics_translation_unavailable") }
     /// Manage accounts
     static var manageAccounts: String { tr("manage_accounts") }
     /// Maximum delay
@@ -1213,8 +1193,6 @@ enum L10n {
     static var noEqualizer: String { tr("no_equalizer") }
     /// No internet connection
     static var noInternetConnection: String { tr("no_internet_connection") }
-    /// No languages match
-    static var noLanguagesMatch: String { tr("no_languages_match") }
     /// no listening history
     static var noListeningHistory: String { tr("no_listening_history") }
     /// Nothing here belongs to an album or playlist yet. Download a complete album or playlist and it will 
@@ -1424,7 +1402,6 @@ enum L10n {
     static var playlistName: String { tr("playlist_name") }
     /// Playlist order saved
     static var playlistReordered: String { tr("playlist_reordered") }
-    static var playlistSyncBackground: String { tr("playlist_sync_background") }
     static func playlistSyncConfirm(_ count: Int) -> String {
         String(format: tr("playlist_sync_confirm"), locale: LanguageBundle.locale, count)
     }
@@ -1588,10 +1565,6 @@ enum L10n {
     static var richPresence: String { tr("rich_presence") }
     /// Show what you are playing on your Discord profile.
     static var richPresenceFooter: String { tr("rich_presence_footer") }
-    /// Romanize lyrics
-    static var romanizeLyrics: String { tr("romanize_lyrics") }
-    /// Romanizing lyrics…
-    static var romanizingLyrics: String { tr("romanizing_lyrics") }
     /// Running
     static var running: String { tr("running") }
     /// Russian
@@ -1644,8 +1617,6 @@ enum L10n {
     static var searchEmpty: String { tr("search_empty") }
     /// Artists, Songs, Lyrics and More
     static var searchHint: String { tr("search_hint") }
-    /// Search languages
-    static var searchLanguages: String { tr("search_languages") }
     /// Search the songs in your Local Music folder.
     static var searchLibraryEmpty: String { tr("search_library_empty") }
     /// Songs, Artists and Albums
@@ -1776,8 +1747,6 @@ enum L10n {
     static var showNerdStats: String { tr("show_nerd_stats") }
     /// Codec, bitrate and sample rate on the player
     static var showNerdStatsSubtitle: String { tr("show_nerd_stats_subtitle") }
-    /// Show original lyrics
-    static var showOriginalLyrics: String { tr("show_original_lyrics") }
     /// Show total duration
     static var showTotalDuration: String { tr("show_total_duration") }
     /// Shows the song's full length instead of the time remaining
@@ -2008,8 +1977,6 @@ enum L10n {
     static var squareVideoThumbnailsSubtitle: String { tr("square_video_thumbnails_subtitle") }
     /// Standard
     static var standard: String { tr("standard") }
-    /// Start radio
-    static var startRadio: String { tr("start_radio") }
     /// Start timer
     static var startSleepTimer: String { tr("start_sleep_timer") }
     /// Starting
@@ -2120,26 +2087,12 @@ enum L10n {
     static var topSong: String { tr("top_song") }
     /// Top songs
     static var topSongs: String { tr("top_songs") }
-    /// Translate lyrics
-    static var translateLyrics: String { tr("translate_lyrics") }
-    /// Translating to %1$s…
-    static func translatingLyricsTo(_ a1: String) -> String { String(format: tr("translating_lyrics_to"), locale: LanguageBundle.locale, a1) }
-    /// Translation language
-    static var translationLanguage: String { tr("translation_language") }
-    /// App language
-    static var translationLanguageAppDefault: String { tr("translation_language_app_default") }
-    /// The language the translate button turns lyrics into.
-    static var translationLanguageDescription: String { tr("translation_language_description") }
-    /// Follows the app language
-    static var translationLanguageSubtitle: String { tr("translation_language_subtitle") }
     /// Try Again
     static var tryAgain: String { tr("try_again") }
     /// Turkish
     static var turkish: String { tr("turkish") }
     /// Turn off timer
     static var turnOffTimer: String { tr("turn_off_timer") }
-    /// Undo dislike
-    static var undoDislike: String { tr("undo_dislike") }
     /// Unknown artist
     static var unknownArtist: String { tr("unknown_artist") }
     /// unknown error
@@ -2298,8 +2251,6 @@ enum L10n {
     static var workOutGenres: String { tr("work_out_genres") }
     /// Your biggest day: %1$s
     static func yourBiggestDay(_ a1: String) -> String { String(format: tr("your_biggest_day"), locale: LanguageBundle.locale, a1) }
-    /// Your data
-    static var yourData: String { tr("your_data") }
     /// Your listening experience
     static var yourListeningExperience: String { tr("your_listening_experience") }
     /// Your playlists

@@ -542,49 +542,6 @@ private struct PlayerSongMenuOverlay: View {
     }
 }
 
-struct FrostedMenuQuickTile: View {
-    let symbol: String
-    let label: String
-    let highlighted: Bool
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let ink: Color = colorScheme == .dark ? .white : .black
-        VStack(spacing: 5) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .regular))
-                .foregroundStyle(highlighted ? ink : ink.opacity(0.90))
-                .artworkInk(darkMenu: true)
-                .frame(height: 22)
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(ink.opacity(highlighted ? 0.96 : 0.80))
-                .artworkInk(darkMenu: true)
-                .lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(ink.opacity(highlighted ? 0.14 : 0))
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-}
-
-struct FrostedMenuTileButtonStyle: ButtonStyle {
-    @Environment(\.colorScheme) private var colorScheme
-
-    func makeBody(configuration: Configuration) -> some View {
-        let ink: Color = colorScheme == .dark ? .white : .black
-        configuration.label
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(ink.opacity(configuration.isPressed ? 0.12 : 0))
-            )
-    }
-}
-
 private struct PlaybackSpeedPicker: View {
     let onBack: () -> Void
 

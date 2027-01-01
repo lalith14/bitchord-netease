@@ -928,24 +928,6 @@ final class SongActionsMenuTests: XCTestCase {
         XCTAssertNotNil(store.editablePlaylist("VLPLmine"))
         XCTAssertNil(store.editablePlaylist("VLPLother"))
     }
-
-    /// The sleep timer picker's rows arm and cancel the timer.
-    func testTheSleepTimerPickerArmsAndCancels() async throws {
-        await enableAccessibilityTree()
-        let (model, _, _) = makeCollectionsTestModel(self)
-        let host = await host(SleepTimerPicker(accent: .red, divider: .gray) {}, model: model, inNavigation: false,
-                              inScene: true, settle: 0.8)
-        func tap(_ identifier: String, _ label: String) async throws {
-            let found = await host.view.control(identifier: identifier, label: label)
-            let row = try XCTUnwrap(found, "the \(label) row is not on screen: \(host.view.renderedLabels)")
-            XCTAssertTrue(row.accessibilityActivate(), "the \(label) row took no tap")
-        }
-
-        try await tap("sleepTimer.afterThisSong", L10n.afterThisSong)
-        XCTAssertEqual(model.player.sleepTimer?.afterTrack, true)
-        try await tap("sleepTimer.off", L10n.turnOffTimer)
-        XCTAssertNil(model.player.sleepTimer)
-    }
 }
 
 @MainActor

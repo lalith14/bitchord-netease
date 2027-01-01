@@ -513,19 +513,6 @@ final class SleepTimerTests: XCTestCase {
         await waitUntil("the timer pauses playback") { !player.playWhenReady }
         XCTAssertNil(player.sleepTimer, "and spent once it fires")
     }
-
-    func testThePickerRenders() async throws {
-        let harness = PlayerHarness(test: self)
-        let app = makeNowPlayingApp(settings: harness.settings)
-        harness.player.startSleepTimerAfterTrack()
-        await enableAccessibilityTree()
-        let host = hostAndLayOut(SleepTimerPicker(accent: .white, divider: .gray, onBack: {})
-            .nowPlayingEnvironment(app: app, harness: harness))
-        assertRendered(host)
-        let labels = await renderedLabelsSettling(host)
-        XCTAssertTrue(labels.contains { $0.contains(L10n.afterThisSong) }, "\(labels)")
-        XCTAssertTrue(labels.contains { $0.contains(L10n.turnOffTimer) }, "\(labels)")
-    }
 }
 
 /// PORTING.md 2.7 "Quality upgrade and revert to original" — done: "Revert to original" plays

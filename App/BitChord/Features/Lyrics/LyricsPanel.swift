@@ -88,22 +88,6 @@ struct LyricsPanel: View {
         chrome.active && scenePhase == .active && (app?.isInForeground ?? true)
     }
 
-    /// Everything the translation is keyed on (Android: `remember(trackId, translationLanguage,
-    /// lyrics)`). The whole line list, not a summary of it: another provider's answer for the same
-    /// song usually has the same line count and first line but different timings, and the
-    /// translation and the strip must follow it.
-    private var translationKey: TranslationKey {
-        TranslationKey(track: trackKey, language: settings.translationLanguage, lines: exportableLines,
-                       session: session.map(ObjectIdentifier.init))
-    }
-
-    private struct TranslationKey: Equatable {
-        var track: String
-        var language: String
-        var lines: [LyricLine]?
-        var session: ObjectIdentifier?
-    }
-
     /// Everything the pick mode's lines and card are keyed on (Android's
     /// `LaunchedEffect(song.videoId, lines)` and the artwork the card carries).
     private struct ShareKey: Equatable {
