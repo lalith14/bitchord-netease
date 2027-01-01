@@ -2,6 +2,7 @@ import BitChordCore
 import Canvas
 import SwiftUI
 import Theming
+import UIKit
 
 // The pre-blurred cover behind the player, its lyrics and its queue, and the song's clip blurred
 // behind full-screen lyrics. The other backgrounds are in PlayerBackgrounds.swift.
@@ -27,8 +28,7 @@ struct PlayerArtworkBlurBackdrop: View {
     /// The black laid over it, top to bottom.
     let scrims: [ThemeGradientStop]
 
-    @State private var image: CGImage?
-    @State private var shownURL: URL?
+    @State private var image: UIImage?
 
     /// Starts on the cached blur when there is one, so a player reopened on the lyrics or the queue
     /// paints it on its first frame rather than the floor colour until the task runs.
@@ -37,47 +37,30 @@ struct PlayerArtworkBlurBackdrop: View {
         self.palettes = palettes
         self.scrims = scrims
         let cached = url.flatMap(palettes.cachedBlurredArtwork(for:))?.makeCGImage()
-        _image = State(initialValue: cached)
-        _shownURL = State(initialValue: cached == nil ? nil : url)
+        _image = State(initialValue: cached.map { UIImage(cgImage: $0) })
     }
 
     var body: some View {
-        // The cover hangs in an overlay of the flexible base colour: a filled image laid out
-        // directly would size the surface to the picture (wider than a portrait window) and push
-        // everything beside it off screen.
         ArtworkMeshBackdropStyle.fallback.color
-            .overlay {
-                if let image {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .interpolation(.medium)
-                        .scaledToFill()
-                        .transition(.opacity)
-                        .id(shownURL)
-                }
-            }
+            .overlay { SmoothCover(image: image) }
             .overlay(PlayerScrimGradient(stops: scrims))
             .clipped()
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .animation(.easeOut(duration: ArtworkBlur.imageFadeDuration), value: shownURL)
-        .task(id: url) {
-            guard let url else {
-                // A track with no cover shows the floor, not the last track's.
-                image = nil
-                shownURL = nil
-                return
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+            .task(id: url) {
+                guard let url else {
+                    // A track with no cover shows the floor, not the last track's.
+                    image = nil
+                    return
+                }
+                if let cached = palettes.cachedBlurredArtwork(for: url)?.makeCGImage() {
+                    image = UIImage(cgImage: cached)
+                    return
+                }
+                guard let pixels = await palettes.blurredArtwork(for: url, artPixels: ArtworkSize.player),
+                      !Task.isCancelled, let made = pixels.makeCGImage() else { return }
+                image = UIImage(cgImage: made)
             }
-            if let cached = palettes.cachedBlurredArtwork(for: url)?.makeCGImage() {
-                image = cached
-                shownURL = url
-                return
-            }
-            guard let pixels = await palettes.blurredArtwork(for: url, artPixels: ArtworkSize.player),
-                  !Task.isCancelled, let made = pixels.makeCGImage() else { return }
-            image = made
-            shownURL = url
-        }
     }
 }
 

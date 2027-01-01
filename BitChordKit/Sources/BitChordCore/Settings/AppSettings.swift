@@ -609,6 +609,10 @@ public final class AppSettings {
         didSet { write(.prioritizeSpotifyCanvas, prioritizeSpotifyCanvas) }
     }
 
+    /// Spotify's clips are the ones cut for a whole screen, so the Animated background asks for them
+    /// before anybody else's.
+    public var spotifyClipsFirst: Bool { prioritizeSpotifyCanvas || playerBackground == .animated }
+
     /// Keep the saved Spotify session and preferences while using other artwork providers.
     public var disableSpotifyCanvas: Bool = false {
         didSet { write(.disableSpotifyCanvas, disableSpotifyCanvas) }

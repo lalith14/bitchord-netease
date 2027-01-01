@@ -38,12 +38,22 @@ public struct SpotifyCanvas: Sendable {
 
     private let http: CanvasHTTP
     private let tokens: CanvasSpotifyTokenStore
-    var isEnabled: @Sendable () async -> Bool { tokens.isEnabled }
+    /// The listener's switch, and whether anything on screen would show the clip.
+    let isEnabled: @Sendable () async -> Bool
     /// The live `canvas` query hash, read off the web player's own scripts.
     private let queryHashes: CanvasQueryHashes
 
-    public init(session: URLSession = BitChordHTTP.session, tokens: CanvasSpotifyTokenStore) {
-        let http = CanvasHTTP(session: session, requestsAllowed: tokens.isEnabled)
+    public init(
+        session: URLSession = BitChordHTTP.session, tokens: CanvasSpotifyTokenStore,
+        allowed: @escaping @Sendable () async -> Bool = { true }
+    ) {
+        let switchedOn = tokens.isEnabled
+        let enabled: @Sendable () async -> Bool = {
+            guard await switchedOn() else { return false }
+            return await allowed()
+        }
+        isEnabled = enabled
+        let http = CanvasHTTP(session: session, requestsAllowed: enabled)
         self.http = http
         self.tokens = tokens
         queryHashes = CanvasQueryHashes { url in
@@ -63,17 +73,13 @@ public struct SpotifyCanvas: Sendable {
             return nil
         }
 
-        // Pathfinder first: it's the search the web player's own search box calls, and in
-        // practice the one this kind of token is reliably let near — the plain REST endpoint
-        // below answers some requests and 429s others in a pattern that hasn't been possible
-        // to pin down from outside Spotify. Kept as the fallback rather than dropped, since a
-        // client token failing to mint takes Pathfinder down with it but leaves REST still
-        // reachable.
+        // Pathfinder first: it's the search the web player's own search box calls. The plain REST
+        // search answers this kind of token with "too many requests", so it is asked only when
+        // Pathfinder couldn't be reached, never because Pathfinder found nothing.
         let hit: TrackHit?
-        if let pathfinderHit = await searchViaPathfinder(title: title, artist: artist, album: album, token: token) {
-            hit = pathfinderHit
-        } else {
-            hit = await searchViaRest(title: title, artist: artist, album: album, token: token)
+        switch await searchViaPathfinder(title: title, artist: artist, album: album, token: token) {
+        case .answered(let found): hit = found
+        case .unreachable: hit = await searchViaRest(title: title, artist: artist, album: album, token: token)
         }
         guard let hit else {
             canvasLogDebug("SpotifyCanvas: no canvas for '\(title)' by '\(artist)' (no matching track found)")
@@ -85,20 +91,23 @@ public struct SpotifyCanvas: Sendable {
             return nil
         }
         canvasLogDebug("SpotifyCanvas: canvas for '\(hit.title)' by '\(hit.artist)'")
-        return CanvasArtwork(
-            url: canvasURL, title: hit.title, artist: hit.artist, album: hit.album,
-            source: .spotify)
+        // Under the names it was asked for by: the hit has been checked against them already, and
+        // "No Lie (feat. Dua Lipa)" would be thrown away again for not being called "No Lie".
+        return CanvasArtwork(url: canvasURL, title: title, artist: artist, source: .spotify)
     }
 
-    /// Re-checks the hit the way `searchViaRest` does, as far as the response lets it. The
-    /// GraphQL track carries `name` and `artists.items[].profile.name`; when they are there they
-    /// must agree with the query, and a first result that doesn't is dropped so the REST search
-    /// gets a turn. A response without them (the shape isn't published) is still trusted on
-    /// Spotify's own ranking, as `firstTrackURI` trusts an album's track listing.
-    func searchViaPathfinder(title: String, artist: String, album: String?, token: String) async -> TrackHit? {
+    enum PathfinderAnswer: Sendable {
+        /// The search worked; nil when none of its tracks is the one asked for.
+        case answered(TrackHit?)
+        case unreachable
+    }
+
+    /// The first of the search's tracks that is the song asked for, by its name and its artists. A
+    /// track without either in the answer (the shape isn't published) is trusted only as the top one.
+    func searchViaPathfinder(title: String, artist: String, album: String?, token: String) async -> PathfinderAnswer {
         guard let clientToken = await tokens.clientToken() else {
             canvasLogDebug("SpotifyCanvas: no client token; skipping pathfinder search")
-            return nil
+            return .unreachable
         }
         let searchTerm = [title, artist, album].compactMap { $0 }.joined(separator: " ")
         let variables = """
@@ -110,7 +119,7 @@ public struct SpotifyCanvas: Sendable {
         """
         guard let url = CanvasURL.make(Self.pathfinderEndpoint, [
             ("operationName", "searchTracks"), ("variables", variables), ("extensions", extensions),
-        ]) else { return nil }
+        ]) else { return .unreachable }
 
         let headers = [
             "Authorization": "Bearer \(token)",
@@ -122,37 +131,36 @@ public struct SpotifyCanvas: Sendable {
         let (code, body) = await http.getWithStatus(url, headers: headers)
         guard let body else {
             canvasLogWarning("SpotifyCanvas: pathfinder search failed, http \(code)")
-            return nil
+            return .unreachable
         }
         guard let parsed = CanvasJSON.parse(body)?.object,
-              let firstItem = parsed["data"]?.object?["searchV2"]?.object?["tracksV2"]?.object?["items"]?.array?.first?.object?["item"]?.object?["data"]?.object
+              let items = parsed["data"]?.object?["searchV2"]?.object?["tracksV2"]?.object?["items"]?.array
         else {
-            canvasLogWarning("SpotifyCanvas: pathfinder response had no hit (http \(code)): \(body.prefix(200))")
-            return nil
+            canvasLogWarning("SpotifyCanvas: pathfinder answered in a shape it can't read (http \(code)): \(body.prefix(200))")
+            return .unreachable
         }
-        let uri = firstItem["uri"]?.string
-            ?? firstItem["id"]?.string.map { "spotify:track:\($0)" }
-        guard let uri else {
-            canvasLogWarning("SpotifyCanvas: pathfinder hit had neither uri nor id")
-            return nil
-        }
-        var hitTitle = title
-        var hitArtist = artist
-        if let name = firstItem["name"]?.string {
-            let credited = firstItem["artists"]?.object?["items"]?.array?
-                .compactMap { $0.object?["profile"]?.object?["name"]?.string } ?? []
-            // No credited artists in the response: check the name alone.
-            let matches = credited.isEmpty
-                ? name.normalizedForCanvasMatch == title.normalizedForCanvasMatch
-                : Self.isMatch(gotName: name, gotArtists: credited, wantName: title, wantArtist: artist)
-            if !matches {
-                canvasLogDebug("SpotifyCanvas: pathfinder's top hit '\(name)' isn't '\(title)'; trying REST")
-                return nil
+        var passedOver: [String] = []
+        for (index, item) in items.enumerated() {
+            guard let track = item.object?["item"]?.object?["data"]?.object,
+                  let uri = track["uri"]?.string ?? track["id"]?.string.map({ "spotify:track:\($0)" }) else { continue }
+            guard let name = track["name"]?.string else {
+                if index == 0 { return .answered(TrackHit(uri: uri, title: title, artist: artist, album: album)) }
+                continue
             }
-            hitTitle = name
-            if !credited.isEmpty { hitArtist = credited.joined(separator: ", ") }
+            let credited = track["artists"]?.object?["items"]?.array?
+                .compactMap { $0.object?["profile"]?.object?["name"]?.string } ?? []
+            let isIt = credited.isEmpty
+                ? CanvasText.coreTitle(name) == CanvasText.coreTitle(title)
+                : Self.isMatch(gotName: name, gotArtists: credited, wantName: title, wantArtist: artist)
+            guard isIt else {
+                passedOver.append(name)
+                continue
+            }
+            return .answered(TrackHit(uri: uri, title: name,
+                                      artist: credited.isEmpty ? artist : credited.joined(separator: ", "), album: album))
         }
-        return TrackHit(uri: uri, title: hitTitle, artist: hitArtist, album: album)
+        canvasLogDebug("SpotifyCanvas: none of \(items.count) tracks is '\(title)' by '\(artist)'; passed over \(passedOver.prefix(3))")
+        return .answered(nil)
     }
 
     func searchViaRest(title: String, artist: String, album: String?, token: String) async -> TrackHit? {
@@ -245,14 +253,17 @@ public struct SpotifyCanvas: Sendable {
         return headers
     }
 
+    /// The same song: its name without who is featured or which film it is from, and at least half
+    /// of the shorter list of artists in common. YouTube credits lyricists and labels Spotify
+    /// doesn't, so asking for every name turned away the right track.
     static func isMatch(
         gotName: String, gotArtists: [String], wantName: String, wantArtist: String
     ) -> Bool {
-        if gotName.normalizedForCanvasMatch != wantName.normalizedForCanvasMatch { return false }
-        let wanted = canvasSplitArtists(wantArtist)
-        let credited = gotArtists.map(\.normalizedForCanvasMatch).filter { !$0.isBlankForCanvas }
+        if CanvasText.coreTitle(gotName) != CanvasText.coreTitle(wantName) { return false }
+        let wanted = Set(canvasSplitArtists(wantArtist))
+        let credited = Set(gotArtists.flatMap(canvasSplitArtists))
         if wanted.isEmpty || credited.isEmpty { return false }
-        return wanted.allSatisfy { want in credited.contains(want) }
+        return wanted.intersection(credited).count * 2 >= min(wanted.count, credited.count)
     }
 
     struct CanvasHit: Sendable {

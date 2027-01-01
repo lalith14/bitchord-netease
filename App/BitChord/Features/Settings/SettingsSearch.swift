@@ -265,7 +265,7 @@ enum SettingsCatalog {
         if v.animatedCanvas {
             appearance += [
                 row(.animatedCoverCellular, L10n.animatedCoverCellular, "canvas", "cellular", sub: true),
-                // No Spotify Canvas row: AppModel's `canvas` never asks Spotify.
+                row(.spotifyCanvas, L10n.integrateSpotifyCanvas, "spotify", "canvas", "clip", "animated", "sign in", sub: true),
                 row(.lyricsCanvasBlur, L10n.lyricsCanvasBlur, "lyrics", "canvas", "blur", "background", sub: true),
             ]
         }

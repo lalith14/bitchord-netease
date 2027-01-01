@@ -123,7 +123,7 @@ final class CurrentTrackCanvas {
             Self.key(itemID: app?.player.engine.currentItem?.id,
                      song: app?.player.currentSong,
                      allowed: Self.allowed(for: app),
-                     spotifyFirst: app?.settings.prioritizeSpotifyCanvas ?? false,
+                     spotifyFirst: app?.settings.spotifyClipsFirst ?? false,
                      spotifyDisabled: app?.settings.disableSpotifyCanvas ?? false,
                      offline: self?.saved.artwork(for: app?.player.currentSong))
         }) { [weak self, weak app] key in
@@ -172,7 +172,7 @@ final class CurrentTrackCanvas {
         let song = app.player.currentSong
         let allowed = Self.allowed(for: app)
         await update(itemID: app.player.engine.currentItem?.id, song: song, allowed: allowed,
-                     spotifyFirst: app.settings.prioritizeSpotifyCanvas, spotifyDisabled: app.settings.disableSpotifyCanvas,
+                     spotifyFirst: app.settings.spotifyClipsFirst, spotifyDisabled: app.settings.disableSpotifyCanvas,
                      offline: style == .canvas ? saved.artwork(for: song) : nil)
     }
 
@@ -551,7 +551,7 @@ final class CanvasDownloads {
             enabled = settings.downloadCanvas && settings.animatedCanvas
             allowed = enabled && network.isOnline && settings.downloadsAllowed(on: network)
                 && settings.animatedCanvasAllowed(on: network)
-            spotifyFirst = settings.prioritizeSpotifyCanvas
+            spotifyFirst = settings.spotifyClipsFirst
             spotifyDisabled = settings.disableSpotifyCanvas
         }
     }
@@ -616,7 +616,7 @@ final class CanvasDownloads {
         let spotify = app.settings.disableSpotifyCanvas ? nil : files.spotify.map {
             CanvasArtwork(url: $0.absoluteString, source: .spotify)
         }
-        guard var main = app.settings.prioritizeSpotifyCanvas ? spotify ?? cover : cover ?? spotify else { return nil }
+        guard var main = app.settings.spotifyClipsFirst ? spotify ?? cover : cover ?? spotify else { return nil }
         if let other = main.source == .spotify ? cover : spotify {
             main.companion = .init(url: other.url, tallUrl: other.tallUrl, source: other.source)
         }

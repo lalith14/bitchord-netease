@@ -47,8 +47,7 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
     public var url: String
     public var fallbackUrl: String?
     /// The 3:4 tall rendition, when the provider has one beside the square (Apple's motion
-    /// artwork): never mounted by the player, only offered to the iOS lock screen's full-screen
-    /// key.
+    /// artwork): for the iOS lock screen's full-screen key and ``fullScreenClip``.
     public var tallUrl: String?
     public var title: String?
     public var artist: String?
@@ -96,6 +95,29 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
         if source == .spotify { return self }
         if let companion = companionArtwork, companion.source == .spotify { return companion }
         return self
+    }
+
+    /// The clip for a whole screen: a tall one, so nothing is cut away and blown up. Spotify's own,
+    /// else Apple's 3:4 rendition, with the square one behind it should it not play.
+    public var fullScreenClip: CanvasArtwork {
+        if source == .spotify { return self }
+        if let companion = companionArtwork, companion.source == .spotify { return companion }
+        guard let tallUrl else { return self }
+        var clip = self
+        clip.url = tallUrl
+        clip.fallbackUrl = url
+        clip.tallUrl = nil
+        clip.companion = nil
+        return clip
+    }
+
+    /// Who the clip is from, for the log.
+    public var origin: String {
+        if source == .spotify { return "Spotify" }
+        let host = URL(string: url)?.host()?.lowercased() ?? ""
+        if host.contains("apple") { return "Apple Music" }
+        if host.contains("tidal") { return "Tidal" }
+        return host.isEmpty ? "a saved file" : "the community list"
     }
 
     /// Animated square/album cover clip when one exists alongside (or instead of) a vertical
@@ -209,6 +231,24 @@ enum CanvasText {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return collapsed.isEmpty ? value : collapsed
     }
+
+    /// A title down to the song itself, for comparing two services' names for it: without who is
+    /// featured ("No Lie (feat. Dua Lipa)") or the film it is from (`Magale - From "Baththa"`).
+    /// Remixes, live takes and the like stay in, because they are other recordings.
+    static func coreTitle(_ value: String) -> String {
+        let stripped = extras.stringByReplacingMatches(
+            in: value, range: NSRange(value.startIndex..., in: value), withTemplate: " ")
+        let core = stripped.normalizedForCanvasMatch
+        return core.isEmpty ? value.normalizedForCanvasMatch : core
+    }
+
+    private static let extras: NSRegularExpression = {
+        try! NSRegularExpression(
+            pattern: "[(\\[]\\s*(?:feat|ft|featuring|with|from)\\b[^)\\]]*[)\\]]|" +
+                "\\s[-–—]\\s*from\\s+[\"“'].*$|\\s(?:feat|ft)\\b\\.?\\s.*$",
+            options: .caseInsensitive
+        )
+    }()
 
     private static let noise: NSRegularExpression = {
         try! NSRegularExpression(

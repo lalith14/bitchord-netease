@@ -151,7 +151,7 @@ struct NowPlayingScreen: View {
             await model.canvas.load(
                 for: player.currentSong,
                 allowed: canvasAllowed,
-                spotifyFirst: settings.prioritizeSpotifyCanvas,
+                spotifyFirst: settings.spotifyClipsFirst,
                 spotifyDisabled: settings.disableSpotifyCanvas,
                 saved: savedCanvas(player.currentSong),
                 lookup: app.canvas
@@ -310,7 +310,7 @@ struct NowPlayingScreen: View {
     private var canvasKey: CanvasKey {
         let song = player.currentSong
         return CanvasKey(id: song?.videoId, album: song?.albumName, allowed: canvasAllowed,
-                         spotifyFirst: settings.prioritizeSpotifyCanvas, spotifyDisabled: settings.disableSpotifyCanvas,
+                         spotifyFirst: settings.spotifyClipsFirst, spotifyDisabled: settings.disableSpotifyCanvas,
                          saved: savedCanvas(song))
     }
 
@@ -390,13 +390,16 @@ private struct PortraitPlayer: View {
                 PlayerHeroBanner(
                     image: artworkImage,
                     shadesFoot: false,
-                    canvas: main && clip ? model.canvas.canvas : nil,
+                    canvas: main && clip ? model.canvas.canvas?.fullScreenClip : nil,
                     // Intent, not the audio's every stall: read here, those flips re-ran the whole
                     // layout's body while a song loaded.
                     isPlaying: player.playWhenReady,
                     pausedForTransition: moving || sheetCovers,
                     onCanvasRendered: { model.canvas.rendered = $0 },
-                    onCanvasAspect: { model.canvas.aspect = $0 }
+                    onCanvasAspect: {
+                        model.canvas.aspect = $0
+                        logClip(aspect: $0)
+                    }
                 )
                 .docked(
                     open: CGRect(x: 0, y: 0, width: size.width, height: heroHeight),
@@ -615,6 +618,17 @@ private struct PortraitPlayer: View {
         let clip = style == .animated ? (model.canvas.canvas == nil ? ", no clip yet: Still shows" : ", with its clip") : ""
         TrackLog.d("Player", "player background: \(style.rawValue)\(clip) for '\(song.title)'; the cover's colours: \(tones)", about: song.videoId)
     }
+
+    /// One line per clip: whose it is and its shape, so a log shows where the picture came from.
+    private func logClip(aspect: CGFloat) {
+        guard aspect > 0, let clip = model.canvas.canvas?.fullScreenClip, Self.loggedClip != clip.url else { return }
+        Self.loggedClip = clip.url
+        let shape: String = aspect < 0.95 ? "tall" : (aspect > 1.05 ? "wide" : "square")
+        TrackLog.d("Player", "Animated background: clip from \(clip.origin), \(shape) (\(String(format: "%.2f", Double(aspect))) wide to 1 tall)",
+                   about: song.videoId)
+    }
+
+    @MainActor private static var loggedClip: String?
 
     /// The last song and style ``logBackground(_:)`` wrote, across player openings.
     @MainActor private static var loggedBackground: String?

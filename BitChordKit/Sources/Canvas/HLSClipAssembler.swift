@@ -26,8 +26,9 @@ public enum HLSClipAssembler {
         public var range: Range<Int>?
     }
 
-    /// The shortest side worth taking: sharp on a lock screen, without paying for 1080.
-    public static let preferredMinimumSide = 720
+    /// The shortest side worth taking: sharp across a phone's whole screen. Clips are only fetched
+    /// on Wi-Fi unless mobile data is allowed for them, once each, and kept.
+    public static let preferredMinimumSide = 1080
     /// Larger plans are refused: a looping clip, not a film.
     public static let maximumBytes = 40 * 1024 * 1024
 

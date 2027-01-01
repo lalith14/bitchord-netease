@@ -178,6 +178,9 @@ struct PlayerCanvasView: View {
     var contentMode: ContentMode = .fill
     /// Gaussian blur radius in points for fullscreen Canvas backdrops (rendered via Core Image).
     var blurRadius: CGFloat = 0
+    /// Joins a streamed clip into one file, kept on disk: every loop is as sharp as the first, and the
+    /// next time the song plays it starts at once.
+    var keepsFile = false
     var onRenderedChange: (Bool) -> Void = { _ in }
     var onAspectChange: (CGFloat) -> Void = { _ in }
     /// A frame off the clip as soon as it is displayed, then every
@@ -236,7 +239,7 @@ struct PlayerCanvasView: View {
             if AddonProxyStore.requiresRoutedMedia {
                 guard let local = await PlayerCanvasClips.cache.fetchLocalClip(for: canvas) else { return }
                 fetched = local
-            } else if blurRadius > 0, let local = await PlayerCanvasClips.cache.fetchLocalClip(for: canvas, session: BitChordHTTP.session) {
+            } else if blurRadius > 0 || keepsFile, let local = await PlayerCanvasClips.cache.fetchLocalClip(for: canvas, session: BitChordHTTP.session) {
                 fetched = local
             } else {
                 fetched = await PlayerCanvasClips.cache.fetchClip(for: canvas, session: BitChordHTTP.session)

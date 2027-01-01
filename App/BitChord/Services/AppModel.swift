@@ -358,12 +358,16 @@ final class AppModel {
         return store
     }()
 
-    /// Animated cover art (Apple Music, Tidal, community). Never Spotify, whose covers need a Spotify
-    /// sign-in: it was asked at every song and could never answer. `spotifyTokens` still serves the
-    /// Spotify library; passing it here brings the covers back.
+    /// Animated cover art (Apple Music, Tidal, community, Spotify). Spotify is asked only while the
+    /// player's Animated background is picked and the listener has signed in to it, and only about
+    /// songs: asked at every song with nobody signed in, it could never answer.
     @ObservationIgnored private(set) lazy var canvas = CanvasRepository(
         session: BitChordHTTP.session,
-        tokens: CanvasSpotifyTokenStore(session: BitChordHTTP.session, isEnabled: { false })
+        tokens: spotifyTokens,
+        spotifyAllowed: { [settings] in
+            await MainActor.run { settings.playerBackground == .animated && !settings.spotifySpdcToken.isEmpty }
+        },
+        spotifyForAlbums: false
     )
 
     /// Listen Together: party membership and the socket. The sync coordinator starts once a party

@@ -73,6 +73,8 @@ public actor CanvasRepository {
     private let tidal: TidalCanvas
     private let community: CommunityCanvas
     private let spotify: SpotifyCanvas
+    /// Off asks Spotify about songs only, which is what its clips belong to.
+    private let spotifyForAlbums: Bool
 
     private var cache: [String: Entry] = [:]
     private var recency: [String] = []
@@ -92,7 +94,9 @@ public actor CanvasRepository {
         tokens: CanvasSpotifyTokenStore? = nil,
         appleTokens: CanvasAppleTokenStore? = nil,
         storefront: String? = nil,
-        countryCode: String? = nil
+        countryCode: String? = nil,
+        spotifyAllowed: @escaping @Sendable () async -> Bool = { true },
+        spotifyForAlbums: Bool = true
     ) {
         let session = session
         apple = AppleMusicCanvas(session: session, storefront: storefront, tokens: appleTokens)
@@ -100,7 +104,9 @@ public actor CanvasRepository {
         community = CommunityCanvas(session: session)
         spotify = SpotifyCanvas(
             session: session,
-            tokens: tokens ?? CanvasSpotifyTokenStore(session: session))
+            tokens: tokens ?? CanvasSpotifyTokenStore(session: session),
+            allowed: spotifyAllowed)
+        self.spotifyForAlbums = spotifyForAlbums
     }
 
     /// Test seam: fixed answers per source instead of the network.
@@ -114,6 +120,7 @@ public actor CanvasRepository {
         self.tidal = tidal
         self.community = community
         self.spotify = spotify
+        spotifyForAlbums = true
     }
 
     /// The canvas for `song`, or nil when there isn't one. Never throws.
@@ -200,9 +207,10 @@ public actor CanvasRepository {
 
         let enabled = await spotify.isEnabled()
         let key = Self.cacheKey(base: "album|\(name)|\(credit)", spotifyFirst: spotifyFirst, spotifyEnabled: enabled)
+        let asksSpotify = enabled && spotifyForAlbums
         return await resolve(key: key, withAlbum: true, spotifyEnabled: enabled) {
             let spotifyLookup: @Sendable () async -> CanvasArtwork? = {
-                guard enabled, await self.spotify.isEnabled() else { return nil }
+                guard asksSpotify, await self.spotify.isEnabled() else { return nil }
                 return await self.spotify.searchAlbum(album: name, artist: credit)
             }
             if spotifyFirst {

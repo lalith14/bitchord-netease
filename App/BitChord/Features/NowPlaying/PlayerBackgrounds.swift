@@ -48,6 +48,11 @@ struct CoverTone: Hashable, Sendable {
         return CoverTone(red: push(red), green: push(green), blue: push(blue))
     }
 
+    func toward(_ next: CoverTone, _ share: Double) -> CoverTone {
+        func part(_ from: Double, _ to: Double) -> Double { from + (to - from) * share }
+        return CoverTone(red: part(red, next.red), green: part(green, next.green), blue: part(blue, next.blue))
+    }
+
     func distance(to other: CoverTone) -> Double {
         let r = red - other.red, g = green - other.green, b = blue - other.blue
         return (r * r + g * g + b * b).squareRoot()
@@ -134,6 +139,12 @@ struct CoverColors: Hashable, Sendable {
             .max(by: { strength($0.tone, $0.share) < strength($1.tone, $1.share) })?.tone
             ?? (main.at(peak: 0.8).distance(to: vivid.at(peak: 0.8)) > 0.2 ? main : vivid.capped(peak: 0.45, luminance: 0.2))
         return CoverColors(main: main, vivid: vivid, second: second, foot: foot.tone)
+    }
+
+    /// Part of the way (0…1) from these colours to `next`.
+    func toward(_ next: CoverColors, _ share: Double) -> CoverColors {
+        CoverColors(main: main.toward(next.main, share), vivid: vivid.toward(next.vivid, share),
+                    second: second.toward(next.second, share), foot: foot.toward(next.foot, share))
     }
 
     /// What Fill and Animated stand on: the cover's foot, dark enough for the controls.
@@ -280,13 +291,28 @@ private struct ColourPoolsView: View {
     @State private var started: Date?
     @State private var swell = BeatSwell()
     @State private var beat: UInt64 = 0
+    /// The last song's colours, which the new ones grow out of.
+    @State private var previous: CoverColors?
+    @State private var changedAt = Date.distantPast
+    @State private var changing = false
+
+    /// How long one song's colours take to become the next one's.
+    private static let changeSeconds = 1.2
+
+    private func shown(at date: Date) -> CoverColors {
+        guard let previous else { return colors }
+        let t = min(1, max(0, date.timeIntervalSince(changedAt) / Self.changeSeconds))
+        return previous.toward(colors, t * t * (3 - 2 * t))
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: style == .visualiser ? 1.0 / 30 : 1.0 / 20, paused: !moving)) { timeline in
+        TimelineView(.animation(minimumInterval: changing || style == .visualiser ? 1.0 / 30 : 1.0 / 20,
+                                paused: !moving && !changing)) { timeline in
             let time = elapsed + (started.map { max(0, timeline.date.timeIntervalSince($0)) } ?? 0)
             let level = style == .visualiser ? swell.level(at: timeline.date) : 0
+            let tones = shown(at: timeline.date)
             Canvas(opaque: true) { context, size in
-                Self.draw(style, colors, time: time, beat: level, in: context, size: size)
+                Self.draw(style, tones, time: time, beat: level, in: context, size: size)
             }
         }
         .onChange(of: moving, initial: true) { _, active in
@@ -297,6 +323,23 @@ private struct ColourPoolsView: View {
                 elapsed += max(0, now.timeIntervalSince(started))
                 self.started = nil
             }
+        }
+        .onChange(of: colors) { old, _ in
+            let now = Date()
+            // Skipped again halfway: from where the colours have got to.
+            previous = previous.map { before in
+                let t = min(1, max(0, now.timeIntervalSince(changedAt) / Self.changeSeconds))
+                return before.toward(old, t * t * (3 - 2 * t))
+            } ?? old
+            changedAt = now
+            changing = true
+        }
+        .task(id: changedAt) {
+            guard changing else { return }
+            try? await Task.sleep(for: .seconds(Self.changeSeconds + 0.1))
+            guard !Task.isCancelled else { return }
+            previous = nil
+            changing = false
         }
         .task(id: listens) {
             beat = 0
@@ -385,16 +428,11 @@ struct PlayerBackgroundView: View {
                 sharp.transition(.opacity)
             case .ground:
                 (colors ?? .plain).ground.color
-                    .animation(.easeInOut(duration: 0.6), value: colors)
+                    .animation(.easeInOut(duration: 0.8), value: colors)
                     .transition(.opacity)
             case .pools(let style):
-                ZStack {
-                    ColourPoolsView(style: style, colors: colors ?? .plain, moving: moving, bass: bass)
-                        .id(colors)
-                        .transition(.opacity)
-                }
-                .animation(.easeInOut(duration: 0.6), value: colors)
-                .transition(.opacity)
+                ColourPoolsView(style: style, colors: colors ?? .plain, moving: moving, bass: bass)
+                    .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.4), value: surface)
@@ -412,11 +450,7 @@ struct PlayerBackgroundView: View {
 
     private var sharp: some View {
         Color.black
-            .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                }
-            }
+            .overlay { SmoothCover(image: image) }
             .overlay(Color.black.opacity(0.58))
             .clipped()
     }

@@ -223,20 +223,14 @@ struct PlayerHeroBanner: View {
     var body: some View {
         // Overlays of a flexible clear base, so the filled picture can't size the banner.
         Color.clear
-            .overlay {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .transition(.opacity)
-                }
-            }
+            .overlay { SmoothCover(image: image) }
             .overlay {
                 if let canvas {
                     PlayerCanvasView(
                         canvas: canvas,
                         isPlaying: isPlaying,
                         pausedForTransition: pausedForTransition,
+                        keepsFile: true,
                         onRenderedChange: onCanvasRendered,
                         onAspectChange: onCanvasAspect,
                         onFrame: onCanvasFrame
