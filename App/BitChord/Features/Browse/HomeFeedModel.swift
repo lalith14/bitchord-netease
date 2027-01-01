@@ -39,6 +39,9 @@ final class HomeFeedModel {
     private(set) var continuation: String?
     private var pagingMore = false
     private(set) var pageFailed = false
+    /// When the page on screen was saved, while it is still last time's because the fresh one didn't
+    /// come (no signal when the app was opened). See ``freshenAgain(_:listener:)``.
+    @ObservationIgnored private var lastTimesPage: Date?
     private var pendingShelves = 0
     private var seenTitles: Set<String> = []
     private var generation = 0
@@ -116,6 +119,7 @@ final class HomeFeedModel {
         generation += 1
         let mine = generation
         loadedFor = .some(listener)
+        lastTimesPage = nil
         chips = []
         // The app has just opened: the page from last time, while the fresh one is fetched.
         let kept = firstOfAll ? listener.flatMap { disk?.page(for: $0, pure: pureYouTube) } : nil
@@ -215,7 +219,10 @@ final class HomeFeedModel {
             guard generation == mine else { return }
             var rebuilt: [HomeShelf] = []
             for shelf in shelves { appendUniqueShelf(shelf, to: &rebuilt) }
-            guard !rebuilt.isEmpty else { return }
+            guard !rebuilt.isEmpty else {
+                lastTimesPage = kept.savedAt
+                return
+            }
             if !feed.chips.isEmpty { chips = feed.chips }
             continuation = token
             state = .success(rebuilt)
@@ -223,8 +230,21 @@ final class HomeFeedModel {
             TrackLog.i("Browse", "the fresh Home took its place after \(TrackLog.ms(since: asked)) ms: \(rebuilt.count) sections", about: nil)
         } catch {
             guard generation == mine, !(error is CancellationError) else { return }
-            TrackLog.w("Browse", "the fresh Home didn't come; last time's stays up", error: error, about: nil)
+            lastTimesPage = kept.savedAt
+            TrackLog.w("Browse", "the fresh Home didn't come; last time's stays up until there is a signal", error: error, about: nil)
         }
+    }
+
+    /// Asks once more for the fresh Home when last time's is still up: the signal is back, or the app
+    /// was opened again. Otherwise it stayed for as long as the app ran, and ended after its first
+    /// sections, until it was pulled to refresh.
+    func freshenAgain(_ catalog: BrowseCatalog, listener: String?) async {
+        guard !refreshing, let savedAt = lastTimesPage, pureYouTube, loadedFor == .some(listener),
+              let shelves = state.value, !shelves.isEmpty else { return }
+        lastTimesPage = nil
+        generation += 1
+        TrackLog.i("Browse", "Home is still last time's; asking YouTube again", about: nil)
+        await freshen(.init(savedAt: savedAt, pure: true, shelves: shelves, chips: chips), catalog, mine: generation, listener: listener)
     }
 
     private func keep(for listener: String?) {
@@ -361,7 +381,10 @@ final class HomeFeedModel {
         }
 
         guard generation == mine, loadedFor == .some(listener) else { return }
-        if coreLanded { keep(for: listener) }
+        if coreLanded {
+            lastTimesPage = nil
+            keep(for: listener)
+        }
         if !coreLanded, state.value == nil, let coreFailure {
             state = .error(BrowseErrorText.friendly(coreFailure))
         }

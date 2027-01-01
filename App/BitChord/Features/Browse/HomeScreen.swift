@@ -191,7 +191,11 @@ struct HomeScreen: View {
             if phase == .active {
                 refreshReplayBadge()
                 refreshTopPicks()
+                freshenIfLastTimes()
             }
+        }
+        .onChange(of: model.network.status.isOnline) { _, online in
+            if online { freshenIfLastTimes() }
         }
         .fullScreenCover(item: $presentedReplayYear) { presented in
             ReplayYearStories(year: presented.model) {
@@ -397,6 +401,14 @@ struct HomeScreen: View {
         categoryFeed = page
         let catalog = model.repository
         categoryTask = Task { await page.loadCategory(catalog) }
+    }
+
+    /// Home opened without a signal shows last time's page: the fresh one is asked for once it can come.
+    private func freshenIfLastTimes() {
+        guard model.network.status.isOnline else { return }
+        let catalog = model.repository
+        let listener = model.accounts.listenerKey
+        Task { await homeFeed.freshenAgain(catalog, listener: listener) }
     }
 
     private func reload() {
