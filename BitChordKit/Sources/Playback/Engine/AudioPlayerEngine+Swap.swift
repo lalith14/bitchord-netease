@@ -269,11 +269,12 @@ extension AudioPlayerEngine {
         deck.player.automaticallyWaitsToMinimizeStalling = true
         // Where the copy stands against the playing one as the fade begins: the swap's position,
         // pinned by the tests and the first thing to read in the log when a swap is heard to repeat.
-        let skew = deck.position - offset - session.position
+        let incomingPosition = deck.position
+        let skew = incomingPosition - offset - session.position
         PlaybackLog.info("swap crossover: the copy is \(Int((abs(skew) * 1_000).rounded()))ms \(skew < 0 ? "behind" : "ahead of") the playing one, "
             + (inStep ? "started in step by the host clock" : "started by the measured latency")
             + (offset != 0 ? ", its audio \(Int((offset * 1_000).rounded()))ms along its own timeline" : ""), about: entry.item.trackID)
-        logClock("the swap's crossover", on: deck)
+        logClock("the swap's crossover", on: deck, at: incomingPosition)
         defer { if !Task.isCancelled { session.volume = 1 } }
         // Equal gain, not equal power: the two copies are the same recording in step, so their
         // signals add coherently. Equal power (0.71 + 0.71 at the middle) made the middle of the

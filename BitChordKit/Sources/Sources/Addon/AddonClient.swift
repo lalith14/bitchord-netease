@@ -64,8 +64,14 @@ final class AddonClient: @unchecked Sendable {
     private let links: AddonLinks
     /// Learned when an endpoint rejects requests with `401` + `WWW-Authenticate: BitChord`.
     private var authRejected = false
-    /// The derived request parameters, per tier, with when they were derived. See `settings(for:)`.
-    private var settingsMemo: [String: (at: Date, params: [(String, String)])] = [:]
+    /// A change to a source preference or the global Atmos switch takes effect immediately.
+    private struct RequestKey: Hashable {
+        let tier: String
+        let quality: String?
+        let atmos: String?
+        let immersive: Bool
+    }
+    private var settingsMemo: [RequestKey: (at: Date, params: [(String, String)])] = [:]
     /// Long enough to cover one resolve's burst of settings calls, short enough that a fresh
     /// manifest (new TTL) is picked up on the very next look.
     private static let settingsMemoLifetime: TimeInterval = 1
@@ -152,12 +158,12 @@ final class AddonClient: @unchecked Sendable {
     ///
     /// Optional `title` and `artist` ride along beside `q` (matching Android `AddonClient`) so addons
     /// can disambiguate multi-word titles across artists.
-    func search(_ query: String, tier: String, title: String = "", artist: String = "") async -> Result<[AddonTrack], Error> {
+    func search(_ query: String, tier: String, preferences: AddonPreferences? = nil, title: String = "", artist: String = "") async -> Result<[AddonTrack], Error> {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return .success([]) }
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
-        let params = await settings(for: tier)
+        let params = await settings(for: tier, preferences: preferences)
         var queryParams = params
         if !trimmedTitle.isEmpty { queryParams.append(("title", trimmedTitle)) }
         if !trimmedArtist.isEmpty { queryParams.append(("artist", trimmedArtist)) }
@@ -178,8 +184,8 @@ final class AddonClient: @unchecked Sendable {
 
     /// A playable URL for one of this addon's own track ids. The id goes in as one path segment, so
     /// an id holding `/` or `?` can't rewrite the request into another endpoint.
-    func stream(_ trackId: String, tier: String) async -> Result<AddonStream, Error> {
-        let params = await settings(for: tier)
+    func stream(_ trackId: String, tier: String, preferences: AddonPreferences? = nil) async -> Result<AddonStream, Error> {
+        let params = await settings(for: tier, preferences: preferences)
         guard let url = endpoint(["stream", trackId], params) else {
             return .failure(AddonError.rejected("That is not a usable address"))
         }
@@ -188,11 +194,16 @@ final class AddonClient: @unchecked Sendable {
             sharedCallKey(trackId, Self.describe(params)),
             describe: { "▶ addon stream(\(Self.redact(base))) id=\(trackId) tier=\(tier)" }
         ) { [self] in
-            let request = await linkName(trackId, tier: tier)
+            let request = await linkName(trackId, tier: tier, preferences: preferences)
             if let kept = await stillPlaying(request, trackId) { return .success(kept) }
             let answer = await fetch(url, as: AddonStream.self)
             if case .success(let found) = answer { keep(found, for: request) }
-            return answer
+            return answer.map { response in
+                var answer = response
+                answer.requestedQuality = params.first { $0.0 == Self.qualityKey }?.1
+                answer.requestedAtmos = params.first { $0.0 == Self.atmosKey }?.1
+                return answer
+            }
         }
     }
 
@@ -237,13 +248,14 @@ final class AddonClient: @unchecked Sendable {
 
     /// What a kept link is filed under: the add-on, the song and the quality asked for. Not the whole
     /// address, whose settings come from a manifest a resting add-on can't be asked for.
-    private func linkName(_ trackId: String, tier: String) async -> String {
+    private func linkName(_ trackId: String, tier: String, preferences: AddonPreferences?) async -> String {
         let atmos = await atmosWanted()
-        return sharedCallKey(baseUrl, trackId, tier, atmos ? "atmos" : "")
+        return sharedCallKey(baseUrl, trackId, tier, atmos ? "atmos" : "",
+                             preferences?.quality ?? "", preferences?.atmos ?? "")
     }
 
-    func hasKeptLink(for trackId: String, tier: String) async -> Bool {
-        links.link(for: await linkName(trackId, tier: tier)) != nil
+    func hasKeptLink(for trackId: String, tier: String, preferences: AddonPreferences? = nil) async -> Bool {
+        links.link(for: await linkName(trackId, tier: tier, preferences: preferences)) != nil
     }
 
     private func keep(_ stream: AddonStream, for request: String) {
@@ -279,30 +291,18 @@ final class AddonClient: @unchecked Sendable {
     /// options are `high|normal|low` understands none of `LOSSLESS/HIGH/LOW`). The manifest is read
     /// best-effort: a briefly unreachable manifest costs a tier hint, not the search. Last comes the
     /// `atmos` hint.
-    private func settings(for tier: String) async -> [(String, String)] {
-        var params = await derivedSettings(for: tier)
-        // Exactly `auto`: `1`/`true` select the spec's strict mode, where a track with no immersive
-        // mix is an error rather than a stereo answer. Never an override: an addon that declared
-        // its own `atmos` setting has said what it wants. Only sent when an Atmos answer would be
-        // accepted (the device decodes it and the listener wants it). Asked on every call rather
-        // than memoised with the rest, so a listener switching Atmos, or the audio route changing
-        // to one that decodes it, is heard by the next request.
-        if !params.contains(where: { $0.0 == Self.atmosKey }), await atmosWanted() {
-            params.append((Self.atmosKey, Self.atmosAuto))
-        }
-        return params
-    }
-
-    /// What the manifest and the tier decide, without the `atmos` hint.
-    private func derivedSettings(for tier: String) async -> [(String, String)] {
-        // The derived parameters change only when the manifest does, and the manifest is fetched
-        // once per TTL — so deriving them once per tier, briefly, is the same answer. A single
-        // match asks several times (searches, streams, retries) and used to re-derive each time.
-        if let memo = quietLock.withLock({ settingsMemo[tier] }),
+    private func settings(for tier: String, preferences: AddonPreferences?) async -> [(String, String)] {
+        let fullQuality = tier.uppercased() == Self.tierLossless
+        let immersive = fullQuality ? await atmosWanted() : false
+        let key = RequestKey(tier: tier, quality: preferences?.quality, atmos: preferences?.atmos, immersive: immersive)
+        if let memo = quietLock.withLock({ settingsMemo[key] }),
            Date().timeIntervalSince(memo.at) < Self.settingsMemoLifetime {
             return memo.params
         }
-        let declared = (try? await manifest().get())?.settings ?? []
+        let schema = try? await manifest().get()
+        let declared = schema?.settings ?? []
+        var choices = preferences ?? AddonPreferences()
+        if let schema { choices.refresh(from: schema) }
         var params: [(String, String)] = []
         func set(_ key: String, _ value: String) {
             if let index = params.firstIndex(where: { $0.0 == key }) {
@@ -315,11 +315,41 @@ final class AddonClient: @unchecked Sendable {
             guard let key = setting.key.nonBlank, let value = setting.defaultValue else { continue }
             set(key, value)
         }
+        let mode = choices.atmosModes.first { $0.value == choices.atmos }
+        let stereo = !immersive || mode?.isOff == true
+        let options = choices.qualities.filter { !stereo || !$0.isImmersive }
+        let pick = fullQuality ? options.first { $0.value == choices.quality } : nil
         if tier.nonBlank != nil {
-            let options = declared.first { $0.key == Self.qualityKey }?.optionChoices ?? []
-            set(Self.qualityKey, Self.matchTier(tier, options: options) ?? tier)
+            set(Self.qualityKey, pick?.value ?? Self.matchTier(tier, options: options) ?? tier)
         }
-        quietLock.withLock { settingsMemo[tier] = (Date(), params) }
+
+        // Atmos is independent of resolution. Respect explicit wire values,
+        // including an addon's own spelling for off. Never infer strict mode.
+        let setting = declared.first { $0.key == Self.atmosKey }
+        if stereo {
+            if let off = choices.atmosModes.first(where: { $0.isOff }) {
+                set(Self.atmosKey, off.value)
+            } else if setting != nil {
+                set(Self.atmosKey, "0")
+            } else {
+                params.removeAll { $0.0 == Self.atmosKey }
+            }
+        } else if let mode {
+            set(Self.atmosKey, mode.value)
+        } else if pick?.isImmersive == true || setting?.defaultValue == nil {
+            if let auto = choices.atmosModes.first(where: { $0.value.lowercased() == Self.atmosAuto }) {
+                set(Self.atmosKey, auto.value)
+            } else if pick?.isImmersive == true, let enabled = choices.atmosModes.first(where: {
+                ["on", "1", "true", "always"].contains($0.value.lowercased())
+            }) {
+                set(Self.atmosKey, enabled.value)
+            } else if choices.atmosModes.isEmpty {
+                set(Self.atmosKey, Self.atmosAuto)
+            } else if pick?.isImmersive == true {
+                params.removeAll { $0.0 == Self.atmosKey }
+            }
+        }
+        quietLock.withLock { settingsMemo[key] = (Date(), params) }
         return params
     }
 
@@ -341,7 +371,7 @@ final class AddonClient: @unchecked Sendable {
             return exact.value
         }
         let wanted = upperTier == tierLow ? lowWords : highWords
-        return matchWords(wanted, in: options) ?? options.first?.value
+        return matchWords(wanted, in: options)
     }
 
     private static func bestLosslessOption(in options: [AddonSetting.Option]) -> String? {
@@ -629,8 +659,17 @@ final class AddonClient: @unchecked Sendable {
         }
     }
 
-    /// Clears any recorded HTTP 401 BitChord verification rejection so the next probe or lookup asks live.
-    func clearAuthRejection() {
+    /// Recheck provider policy in Settings without evicting track answers, cancelling
+    /// in-flight requests or resetting the server's rate limit.
+    func prepareForHealthCheck() async {
+        await manifests.clearCompleted()
+        quietLock.withLock {
+            settingsMemo.removeAll()
+            authRejected = false
+        }
+    }
+
+    private func clearAuthRejection() {
         quietLock.withLock { authRejected = false }
     }
 
@@ -646,16 +685,39 @@ final class AddonClient: @unchecked Sendable {
     // MARK: Constants and URL helpers
 
     static let bitChordAuthUnsupportedReason =
-        "This addon requires app verification that BitChord for iOS can’t provide."
+        "This add-on requires app verification unavailable on iOS. Ask the provider for an iOS-compatible link."
+
+    /// HTTP can combine several challenges. Commas inside quoted parameter
+    /// values (including escaped quotes) do not start another challenge.
+    private static func requiresAppVerification(_ header: String) -> Bool {
+        func isBitChord(_ field: Substring) -> Bool {
+            let value = field.drop(while: { $0.isWhitespace })
+            let scheme = value.prefix(while: { !$0.isWhitespace })
+            guard scheme.lowercased() == "bitchord" else { return false }
+            return value.dropFirst(scheme.count).first(where: { !$0.isWhitespace }) != "="
+        }
+        var start = header.startIndex
+        var quoted = false
+        var escaped = false
+        for index in header.indices {
+            let character = header[index]
+            if escaped { escaped = false }
+            else if quoted && character == "\\" { escaped = true }
+            else if character == "\"" { quoted.toggle() }
+            else if !quoted && character == "," {
+                if isBitChord(header[start..<index]) { return true }
+                start = header.index(after: index)
+            }
+        }
+        return isBitChord(header[start...])
+    }
 
     /// Translates an unexpected non-2xx HTTP status into a specific ``AddonError``.
     static func httpError(status: Int, response: HTTPURLResponse?) -> AddonError {
         if status == 429 { return .rateLimited }
         if status == 401 {
-            let challenge = response?.value(forHTTPHeaderField: "WWW-Authenticate")?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased()
-            if challenge?.prefix(while: { !$0.isWhitespace && $0 != "," }) == "bitchord" {
+            if let challenges = response?.value(forHTTPHeaderField: "WWW-Authenticate"),
+               requiresAppVerification(challenges) {
                 return .verificationRequired
             }
             return .rejected("HTTP 401 — Unauthorized")

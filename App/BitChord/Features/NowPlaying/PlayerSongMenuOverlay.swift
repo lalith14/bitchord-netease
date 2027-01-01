@@ -201,7 +201,7 @@ private struct PlayerSongMenuOverlay: View {
     let onRequestDismiss: (_ immediately: Bool, _ completion: (() -> Void)?) -> Void
 
     private enum SubPanel: Equatable {
-        case main, playbackSpeed, songInfo
+        case main, artists, playbackSpeed, songInfo
     }
 
     @Environment(AppModel.self) private var app
@@ -215,9 +215,11 @@ private struct PlayerSongMenuOverlay: View {
     private var store: CollectionsStore { CollectionsStore.shared(for: app) }
     private var isOffline: Bool { song.localUri != nil || LocalPlaylistStore.isDeviceSong(song) }
     private var isRegularWidth: Bool { size.width >= 680 }
-    private var links: Song? { loader.foundLinks(for: song) ?? app.trackLinks.links(for: song.videoId) }
-    private var albumId: String? { nonEmpty(song.albumId) ?? nonEmpty(links?.albumId) }
-    private var artistId: String? { nonEmpty(song.artistId) ?? nonEmpty(links?.artistId) }
+    private var effectiveSong: Song {
+        loader.resolvedSong(for: song, known: app.trackLinks.links(for: song.videoId))
+    }
+    private var albumId: String? { nonEmpty(effectiveSong.albumId) }
+    private var creditedArtists: [ArtistCredit.Reference] { effectiveSong.openableArtists }
     /// The links are still being looked up: their rows are there from the start, at their full
     /// height, so nothing in the menu moves when the answer comes.
     private var awaitsLinks: Bool { !isOffline && loader.linksSettledFor != song.videoId }
@@ -298,6 +300,7 @@ private struct PlayerSongMenuOverlay: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.songActions")
         .task(id: song.videoId) {
+            subPanel = .main
             await loadMenuData()
         }
         .task(id: "\(song.videoId)|\(song.localPath ?? "")|\(song.downloadFormat ?? "")") {
@@ -331,6 +334,26 @@ private struct PlayerSongMenuOverlay: View {
                 switch subPanel {
                 case .main:
                     menuContent
+                case .artists:
+                    if creditedArtists.count > 1 {
+                        ArtistPickerPanel(
+                            subtitle: nonEmpty(effectiveSong.artist),
+                            artists: creditedArtists,
+                            dividerColor: Color.white.opacity(0.12),
+                            onBack: {
+                                withAnimation(.snappy(duration: 0.24)) { subPanel = .main }
+                            }
+                        ) { artist, portraitURL in
+                            guard let id = artist.browseId else { return }
+                            openPage(.artist(
+                                browseId: id,
+                                seed: SongMenuActions.artistSeed(for: artist, portraitURL: portraitURL)
+                            ))
+                        }
+                        .padding(.vertical, 8)
+                    } else {
+                        menuContent
+                    }
                 case .playbackSpeed:
                     PlaybackSpeedPicker {
                         withAnimation(.snappy(duration: 0.24)) { subPanel = .main }
@@ -392,34 +415,31 @@ private struct PlayerSongMenuOverlay: View {
             FrostedMenuRow(
                 symbol: AppSymbol.album,
                 label: L10n.openAlbum,
-                subtitle: nonEmpty(song.albumName),
+                subtitle: nonEmpty(effectiveSong.albumName),
                 identifier: "songActions.openAlbum"
             ) {
                 openPage(.album(
                     browseId: albumId,
-                    seed: BrowseItem(browseId: albumId, title: song.albumName ?? song.title,
-                                     subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, type: .album)
+                    seed: BrowseItem(browseId: albumId, title: effectiveSong.albumName ?? effectiveSong.title,
+                                     subtitle: effectiveSong.artist, thumbnailUrl: effectiveSong.thumbnailUrl, type: .album)
                 ))
             }
         } else if awaitsLinks {
             FrostedMenuLoadingRow(symbol: AppSymbol.album, label: L10n.openAlbum, subtitle: nonEmpty(song.albumName))
         }
-        if let artistId {
-            FrostedMenuRow(
-                symbol: AppSymbol.artist,
-                label: L10n.openArtist,
-                subtitle: nonEmpty(song.artist),
-                identifier: "songActions.openArtist"
-            ) {
-                openPage(.artist(
-                    browseId: artistId,
-                    seed: BrowseItem(browseId: artistId, title: song.nameOfArtist(opening: artistId, links: links), subtitle: L10n.artist,
-                                     thumbnailUrl: nil, type: .artist)
-                ))
+        SongOpenArtistMenuRow(
+            creditedArtists: creditedArtists,
+            resolvingLinks: awaitsLinks,
+            waitingFor: nonEmpty(song.artist),
+            onOpenSingle: { id, _ in
+                // One of a song's several singers, never all of them as the page's title.
+                let only = ArtistCredit.Reference(name: song.nameOfArtist(opening: id, links: effectiveSong), browseId: id)
+                openPage(.artist(browseId: id, seed: SongMenuActions.artistSeed(for: only)))
+            },
+            onOpenChooser: {
+                withAnimation(.snappy(duration: 0.24)) { subPanel = .artists }
             }
-        } else if awaitsLinks {
-            FrostedMenuLoadingRow(symbol: AppSymbol.artist, label: L10n.openArtist, subtitle: nonEmpty(song.artist))
-        }
+        )
         FrostedMenuRow(
             symbol: "info.circle",
             label: "Song Info",

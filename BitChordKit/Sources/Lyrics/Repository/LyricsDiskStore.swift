@@ -29,6 +29,7 @@ public final class LyricsDiskStore: Sendable {
     private struct Saved: Codable {
         var version: Int
         var source: String
+        var recording: String?
         var lines: [LyricLine]
         /// When it was found, and which sources were asked, in what order. Absent in older files.
         var savedAt: Date?
@@ -47,11 +48,11 @@ public final class LyricsDiskStore: Sendable {
         return directory.appending(path: name + ".json")
     }
 
-    public func save(_ result: LyricsResult, for videoId: String, asked: String? = nil, at date: Date = Date()) {
+    public func save(_ result: LyricsResult, for videoId: String, asked: String? = nil, recording: String? = nil, at date: Date = Date()) {
         // Community syncs stay in the current playback session only.
         guard result.source != .spicyLyrics, let file = file(for: videoId),
-              let data = try? JSONEncoder().encode(Saved(version: Self.version, source: result.source.rawValue, lines: result.lines,
-                                                       savedAt: date, asked: asked)) else { return }
+              let data = try? JSONEncoder().encode(Saved(version: Self.version, source: result.source.rawValue, recording: recording,
+                                                       lines: result.lines, savedAt: date, asked: asked)) else { return }
         if !FileManager.default.fileExists(atPath: directory.path) {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             var values = URLResourceValues()
@@ -67,8 +68,8 @@ public final class LyricsDiskStore: Sendable {
 
     /// The saved copy when it is new enough to use without asking anyone: found by asking these same
     /// sources (`asked`), and timed. Plain text is always worth another look.
-    public func recent(_ videoId: String, asked: String, wantsWordSync: Bool, now: Date = Date()) -> LyricsResult? {
-        guard let saved = read(videoId), saved.asked == asked, let savedAt = saved.savedAt, let result = load(videoId),
+    public func recent(_ videoId: String, asked: String, recording: String? = nil, wantsWordSync: Bool, now: Date = Date()) -> LyricsResult? {
+        guard let saved = read(videoId), saved.asked == asked, let savedAt = saved.savedAt, let result = load(videoId, recording: recording),
               result.isTimed || result.isWordSynced else { return nil }
         let life = result.isWordSynced || !wantsWordSync ? Self.goodFor : Self.improvableFor
         return (0..<life).contains(now.timeIntervalSince(savedAt)) ? result : nil
@@ -80,9 +81,10 @@ public final class LyricsDiskStore: Sendable {
         return saved
     }
 
-    public func load(_ videoId: String) -> LyricsResult? {
+    public func load(_ videoId: String, recording: String? = nil) -> LyricsResult? {
         guard let file = file(for: videoId), let saved = read(videoId),
               let source = LyricsSource(rawValue: saved.source), !saved.lines.isEmpty else { return nil }
+        if let recording, let previous = saved.recording, previous != recording { return nil }
         if source == .spicyLyrics {
             // Pre-migration responses lack attribution and a trustworthy fetch date.
             do { try FileManager.default.removeItem(at: file) }

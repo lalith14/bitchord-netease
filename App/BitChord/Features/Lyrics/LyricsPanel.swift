@@ -46,6 +46,7 @@ struct LyricsPanel: View {
             clock: clock,
             isPlaying: player?.isPlaying ?? false,
             spicyCredit: session?.spicyCredit,
+            emptyMessage: session?.emptyMessage,
             onSeek: seek
         )
         .background {
@@ -59,7 +60,10 @@ struct LyricsPanel: View {
             }
         }
         .task(id: ownLookupKey) { loadOwnLookup() }
-        .onChange(of: runnable, initial: true) { clock.isRunnable = runnable }
+        .onChange(of: runnable, initial: true) {
+            clock.isRunnable = runnable
+            DiagnosticLog.shared.playbackEvent("lyrics active=\(runnable)")
+        }
         // The panel's own lines, and the player's sleeve, for the card: the pick indexes into these
         // and the sheet draws them, so a new track or a re-fetched verse starts the pick over rather
         // than leaving stale indices behind.
@@ -74,7 +78,10 @@ struct LyricsPanel: View {
             clock.isRunnable = runnable
             clock.resume()
         }
-        .onDisappear { clock.stop() }
+        .onDisappear {
+            clock.stop()
+            DiagnosticLog.shared.playbackEvent("lyrics closed")
+        }
     }
 
     private var runnable: Bool {
@@ -110,21 +117,18 @@ struct LyricsPanel: View {
                  artworkUrl: player?.currentSong?.thumbnailUrl)
     }
 
-    private var ownLookupKey: String {
-        guard injectedSession == nil, ownSession != nil, let player, let song = player.currentSong else { return "" }
-        let sources = settings.lyricsSources.map(\.rawValue).sorted().joined(separator: ",")
-        let expiry = BetterLyricsConnection.shared.expiresAt?.timeIntervalSince1970 ?? 0
-        return "\(song.videoId)|\(player.duration > 0)|\(settings.syncedLyrics)|\(sources)|\(expiry)"
+    private var ownLookupKey: CurrentTrackLyrics.Key? {
+        guard injectedSession == nil, ownSession != nil, let player else { return nil }
+        return CurrentTrackLyrics.key(player: player, settings: settings)
     }
 
     /// The panel on its own does the player's lookup (the same inputs MainViewModel uses).
     private func loadOwnLookup() {
         guard injectedSession == nil, let session = ownSession, let player else { return }
         guard let song = player.currentSong else { return session.reset() }
-        let durationMs = player.duration > 0 ? Int(player.duration * 1_000) : song.durationMillis
         session.load(
-            LyricsTrack(videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName,
-                        durationMs: durationMs, localFileURL: PlaybackSourceFactory.localFileURL(of: song)),
+            CurrentTrackLyrics.track(for: song, playerDuration: player.duration, sources: player.sources,
+                                     recording: ownLookupKey?.recording),
             preferences: LyricsPreferences(settings: settings)
         )
     }
@@ -175,6 +179,11 @@ struct LyricClockFeed: View {
             guard let player else { return (0, false) }
             return (LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offset), player.isPlaying)
         }
+        clock.framePosition = { [weak player] in
+            guard let player else { return nil }
+            let mediaMs = Int(player.engine.presentationPosition * 1_000)
+            return LyricsOffset.adjustedPosition(positionMs: max(0, mediaMs), offsetMs: offset)
+        }
         clock.rateSource = { [weak player] in player?.speed ?? 1 }
     }
 }
@@ -189,6 +198,7 @@ struct LyricsPanelContent: View {
     let clock: LyricFrameClock
     let isPlaying: Bool
     var spicyCredit: SpicyLyricsCredit? = nil
+    var emptyMessage: String? = nil
     let onSeek: (Int) -> Void
 
     @Environment(AppSettings.self) private var settings
@@ -231,6 +241,9 @@ struct LyricsPanelContent: View {
                     onToggle: { refused(share?.toggle($0) ?? false) },
                     onSeek: onSeek
                 )
+                // A shorter replacement can otherwise lay out every row to
+                // recover the scroll offset of the previous provider.
+                .id(ObjectIdentifier(model))
             }
             // The bar arrives and leaves without a transition of its own: it is an instruction over
             // the words, and one that has to be legible the instant it is on.
@@ -241,17 +254,26 @@ struct LyricsPanelContent: View {
             }
         }
         .onChange(of: lines, initial: true) {
+            if lines.count < model.lines.count {
+                // Leave the outgoing list bound to its own rows until it disappears.
+                if model.isScrolling { chrome.onScrollingChange(false) }
+                model = LyricsPanelModel()
+                connectClock()
+            }
             model.setLines(lines)
             model.update(positionMs: clock.positionMs)
         }
         .onAppear {
-            let panel = model
-            clock.onTick = { [weak panel] position in panel?.update(positionMs: position) }
+            connectClock()
             model.update(positionMs: clock.positionMs)
         }
         // A container: without this the identifier lands on every child and hides theirs.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lyrics.panel")
+    }
+
+    private func connectClock() {
+        clock.onTick = { [weak model] position in model?.update(positionMs: position) }
     }
 
     /// Either setting turns off the glow, the particles and the sub-lyric reveal. Only iOS's own
@@ -275,7 +297,7 @@ struct LyricsPanelContent: View {
                 LyricsSkeleton()
                     .accessibilityHidden(true)
             } else {
-                Text(L10n.noLyricsForTrack)
+                Text(emptyMessage ?? L10n.noLyricsForTrack)
                     .font(.headline)
                     .foregroundStyle(.white.opacity(0.6))
                     .multilineTextAlignment(.center)
@@ -425,7 +447,10 @@ private struct LyricsList: View {
                 chrome.onRevealControls()
             })
             .onChange(of: followKey, initial: true) { follow(proxy) }
-            .onChange(of: model.isScrolling) { _, scrolling in chrome.onScrollingChange(scrolling) }
+            .onChange(of: model.isScrolling) { _, scrolling in
+                chrome.onScrollingChange(scrolling)
+                DiagnosticLog.shared.playbackEvent("lyrics scrolling=\(scrolling)")
+            }
             .task(id: catchUpDeadline) {
                 guard let wake = catchUpDeadline else { return }
                 do { try await Task.sleep(for: .seconds(max(wake.timeIntervalSinceNow, 0))) } catch { return }
@@ -504,7 +529,7 @@ private struct LyricsList: View {
         // here), but the move itself is the spring's own time, not the run-up: Apple Music's lasts
         // the same however long the silence before the line was.
         let settle = LyricHandover.settleMs
-        let motion = LyricMotion.follow(
+        let motion: LyricFollow = rowTops.isDistant(focus) ? .jump : LyricMotion.follow(
             placed: placedTrack == trackKey,
             systemReduceMotion: systemReduceMotion,
             rowOnScreen: rowTops.visibleRows.contains(focus),
@@ -780,6 +805,12 @@ private final class RowTops {
     // row insertion/removal can keep invalidating the layout during a seek.
     var visibleRows: Set<Int> = []
     var tops: [Int: CGFloat] = [:]
+
+    // Animating a long seek or provider change lays out intermediate rows.
+    // Keep travel within roughly one screen of the visible lyrics.
+    func isDistant(_ target: Int) -> Bool {
+        !visibleRows.contains { abs($0 - target) <= visibleRows.count }
+    }
 }
 
 /// Holds a row back against the page's own scroll (Android: the row's `translationY`). The page has

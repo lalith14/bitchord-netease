@@ -38,7 +38,10 @@ public final class LyricsSession {
         let videoId: String
         let file: URL?
         let hasDuration: Bool
+        let recording: String?
         let sources: Set<LyricsSource>
+        let order: [LyricsSource]
+        let prioritizeSyllableSync: Bool
         let betterLyricsExpiry: Date?
     }
 
@@ -77,17 +80,24 @@ public final class LyricsSession {
         let sources = preferences.activeSources
         let key = LoadKey(
             videoId: track.videoId, file: track.localFileURL, hasDuration: track.durationMs > 0,
-            sources: sources, betterLyricsExpiry: BetterLyricsConnection.shared.expiresAt
+            recording: track.isrc, sources: sources, order: preferences.sourceOrder.filter(sources.contains),
+            prioritizeSyllableSync: preferences.prioritizeSyllableSync,
+            betterLyricsExpiry: BetterLyricsConnection.shared.expiresAt
         )
         if loadedFor == key { return }
         // Nothing is matched when no source is on, so a missing duration is no reason to wait.
         if track.localFileURL == nil && track.durationMs <= 0 && !sources.isEmpty { return }
+        // A stream upgrade may identify the same song after the listener chose a provider.
+        // Revalidate that choice without carrying it to another song or a new source order.
+        let keepChoice = loadedFor?.videoId == key.videoId && loadedFor?.order == key.order
+            && loadedFor?.prioritizeSyllableSync == key.prioritizeSyllableSync
+            && loadedFor?.betterLyricsExpiry == key.betterLyricsExpiry && key.file == nil
         loadedFor = key
         generation += 1
         let generation = generation
         currentTrack = track
         currentPreferences = preferences
-        selectedSource = nil
+        if !keepChoice || selectedSource.map(sources.contains) != true { selectedSource = nil }
         manualLookups.values.forEach { $0.cancel() }
         manualLookups.removeAll()
         results.removeAll()
@@ -109,7 +119,8 @@ public final class LyricsSession {
             if let file = track.localFileURL {
                 let found = await embedded(file)
                 guard let self, self.generation == generation, !Task.isCancelled else { return }
-                if let found, !found.isEmpty {
+                if let found, let found = LyricsValidation.checked(found, title: track.title, album: track.album,
+                                                                   durationMs: track.durationMs) {
                     if self.selectedSource == nil {
                         self.lines = found
                         self.source = nil
@@ -162,7 +173,7 @@ public final class LyricsSession {
         case .fetching:
             // Applied as soon as the already-running automatic attempt completes.
             selectedSource = source
-        case .notFetched, .notFound:
+        case .notFetched, .notFound, .failed:
             selectedSource = source
             // After verification the automatic lookup can still be identifying the song.
             // Its pending Spicy Lyrics request will honour this selection when it finishes.
@@ -200,6 +211,8 @@ public final class LyricsSession {
         switch event {
         case .started(let source):
             providerStates[source] = .fetching
+        case .failed(let source, let failure):
+            providerStates[source] = .failed(failure)
         case .finished(let source, let result):
             guard let result else {
                 providerStates[source] = .notFound
@@ -221,6 +234,8 @@ public final class LyricsSession {
     }
 
     private func show(_ result: LyricsResult) {
+        let timing = result.isWordSynced ? "word" : result.isTimed ? "line" : "plain"
+        TrackLog.i("Lyrics", "Lyrics selected \(result.source.rawValue) timing=\(timing) lines=\(result.lines.count) manual=\(selectedSource == result.source)", about: currentTrack?.videoId)
         lines = result.lines
         source = result.source
         isChecked = true

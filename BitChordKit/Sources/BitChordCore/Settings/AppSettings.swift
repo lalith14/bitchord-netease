@@ -178,6 +178,11 @@ public final class AppSettings {
         didSet { write(.hapticFeedbackEnabled, hapticFeedbackEnabled) }
     }
 
+    /// Local opt-out. The system accessibility setting must also allow playback.
+    public var musicHapticsEnabled: Bool = true {
+        didSet { write(.musicHapticsEnabled, musicHapticsEnabled) }
+    }
+
     /// Fade the player during the final ten seconds of a timed sleep countdown.
     public var sleepTimerFadeOut: Bool = true {
         didSet { write(.sleepTimerFadeOut, sleepTimerFadeOut) }
@@ -698,9 +703,8 @@ public final class AppSettings {
         didSet { write(.translationLanguage, translationLanguage) }
     }
 
-    /// The databases ``syncedLyrics`` may ask. Empty is the same as off. A source added by an
-    /// upgrade is enabled rather than treated as switched off (see `lyrics_sources_seen`).
-    public var lyricsSources: Set<LyricsSource> = Set(LyricsSource.allCases) {
+    /// Databases for automatic lookups. Unseen providers inherit their individual defaults.
+    public var lyricsSources: Set<LyricsSource> = LyricsSource.defaultEnabled {
         didSet {
             write(.lyricsSources, Self.joinNames(LyricsSource.allCases.filter(lyricsSources.contains)))
             // Everything on the list this choice was made from, so a later build can tell a source
@@ -1123,7 +1127,7 @@ public final class AppSettings {
     /// Puts the lyrics source list, its order and ``prioritizeSyllableSync`` back the way a fresh
     /// install has them. ``syncedLyrics`` is left alone: this is "start over on *which* lyrics".
     public func resetLyricsSourceSettings() {
-        lyricsSources = Set(LyricsSource.allCases)
+        lyricsSources = LyricsSource.defaultEnabled
         lyricsSourceOrder = LyricsSource.allCases
         prioritizeSyllableSync = false
     }
@@ -1349,6 +1353,7 @@ public final class AppSettings {
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .balanced)
         skipSilence = readBool(.skipSilence, default: false)
+        musicHapticsEnabled = readBool(.musicHapticsEnabled, default: true)
         hapticFeedbackEnabled = readBool(.hapticFeedbackEnabled, default: true)
         sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
         bluetoothAutoPlay = readBool(.bluetoothAutoPlay, default: false)
@@ -1550,15 +1555,14 @@ public final class AppSettings {
         defaults.set(DownloadQuality.lossless.rawValue, forKey: Key.downloadQuality.rawValue)
     }
 
-    /// A stored list is a decision only about the sources it was chosen from. A source added since
-    /// (absent from `lyrics_sources_seen`, or from the legacy list when that key predates it) is
-    /// enabled rather than silently off. Names that no longer exist fall out.
+    /// Preserve explicit choices. Sources absent from `lyrics_sources_seen` (or the legacy
+    /// list on older installs) inherit their individual defaults.
     private func readLyricsSources() -> Set<LyricsSource> {
-        guard let stored = readString(.lyricsSources) else { return Set(LyricsSource.allCases) }
+        guard let stored = readString(.lyricsSources) else { return LyricsSource.defaultEnabled }
         let chosen = Set(Self.parseNames(stored) as [LyricsSource])
         let seen = readString(.lyricsSourcesSeen).map { Set(Self.parseNames($0) as [LyricsSource]) }
             ?? LyricsSource.legacySources
-        return chosen.union(LyricsSource.allCases.filter { !seen.contains($0) })
+        return chosen.union(LyricsSource.defaultEnabled.subtracting(seen))
     }
 
     private func readDetailSongSorts() -> [String: SongSort] {

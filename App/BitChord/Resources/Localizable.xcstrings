@@ -14,24 +14,13 @@
         }
       }
     },
-    "music_haptics_on": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On"
-          }
-        }
-      }
-    },
     "music_haptics_enabled": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your iPhone plays vibrations in sync with supported recordings."
+            "value": "Play synchronized vibrations for supported recordings."
           }
         }
       }
@@ -42,7 +31,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On supported iPhones, turn on Music Haptics in Settings → Accessibility to feel the music."
+            "value": "Off in iOS. On supported iPhones, turn on Music Haptics in Settings → Accessibility."
           }
         }
       }
@@ -5392,121 +5381,121 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieses Add-on erfordert eine App-Verifizierung, die BitChord für iOS nicht unterstützt."
+            "value": "Dieses Add-on erfordert eine App-Verifizierung, die BitChord für iOS nicht unterstützt. Bitte den Anbieter um einen iOS-kompatiblen Link."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This addon requires app verification that BitChord for iOS can’t provide."
+            "value": "This add-on requires app verification unavailable on iOS. Ask the provider for an iOS-compatible link."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este complemento exige una verificación de la app que BitChord para iOS no puede realizar."
+            "value": "Este complemento exige una verificación de la app que BitChord para iOS no puede realizar. Pide al proveedor un enlace compatible con iOS."
           }
         },
         "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "این افزونه به تأیید اصالت برنامه نیاز دارد که BitChord برای iOS از آن پشتیبانی نمی‌کند."
+            "value": "این افزونه به تأیید اصالت برنامه نیاز دارد که BitChord برای iOS از آن پشتیبانی نمی‌کند. از ارائه‌دهنده پیوند سازگار با iOS بخواهید."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce module nécessite une vérification de l’app que BitChord pour iOS ne prend pas en charge."
+            "value": "Ce module nécessite une vérification de l’app que BitChord pour iOS ne prend pas en charge. Demandez au fournisseur un lien compatible avec iOS."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "התוסף הזה דורש אימות אפליקציה ש־BitChord ל־iOS לא יכול לספק."
+            "value": "התוסף הזה דורש אימות אפליקציה ש־BitChord ל־iOS לא יכול לספק. יש לבקש מהספק קישור תואם ל-iOS."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "इस ऐड-ऑन के लिए ऐप का सत्यापन ज़रूरी है, जो iOS पर BitChord नहीं कर सकता।"
+            "value": "इस ऐड-ऑन के लिए ऐप का सत्यापन ज़रूरी है, जो iOS पर BitChord नहीं कर सकता। प्रदाता से iOS के लिए लिंक माँगें।"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add-on ini memerlukan verifikasi aplikasi yang tidak didukung BitChord untuk iOS."
+            "value": "Add-on ini memerlukan verifikasi aplikasi yang tidak didukung BitChord untuk iOS. Minta tautan yang kompatibel dengan iOS kepada penyedia."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo componente richiede una verifica dell’app che BitChord per iOS non supporta."
+            "value": "Questo componente richiede una verifica dell’app che BitChord per iOS non supporta. Chiedi al fornitore un link compatibile con iOS."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このアドオンには、iOS 版 BitChord が対応していないアプリ認証が必要です。"
+            "value": "このアドオンには、iOS 版 BitChord が対応していないアプリ認証が必要です。 提供元にiOS対応のリンクをお問い合わせください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 애드온은 iOS용 BitChord에서 지원하지 않는 앱 인증이 필요합니다."
+            "value": "이 애드온은 iOS용 BitChord에서 지원하지 않는 앱 인증이 필요합니다. 제공업체에 iOS 호환 링크를 요청하세요."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten dodatek wymaga weryfikacji aplikacji, której BitChord na iOS nie obsługuje."
+            "value": "Ten dodatek wymaga weryfikacji aplikacji, której BitChord na iOS nie obsługuje. Poproś dostawcę o łącze zgodne z iOS."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este complemento exige uma verificação do app que o BitChord para iOS não oferece."
+            "value": "Este complemento exige uma verificação do app que o BitChord para iOS não oferece. Peça ao provedor um link compatível com iOS."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Это дополнение требует проверки приложения, которую BitChord для iOS не поддерживает."
+            "value": "Это дополнение требует проверки приложения, которую BitChord для iOS не поддерживает. Запросите у поставщика ссылку для iOS."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Det här tillägget kräver en appverifiering som BitChord för iOS inte stöder."
+            "value": "Det här tillägget kräver en appverifiering som BitChord för iOS inte stöder. Be leverantören om en länk som fungerar med iOS."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ส่วนเสริมนี้ต้องใช้การยืนยันแอปที่ BitChord สำหรับ iOS ไม่รองรับ"
+            "value": "ส่วนเสริมนี้ต้องใช้การยืนยันแอปที่ BitChord สำหรับ iOS ไม่รองรับ โปรดขอลิงก์ที่รองรับ iOS จากผู้ให้บริการ"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu eklenti, iOS için BitChord’un desteklemediği bir uygulama doğrulaması gerektiriyor."
+            "value": "Bu eklenti, iOS için BitChord’un desteklemediği bir uygulama doğrulaması gerektiriyor. Sağlayıcıdan iOS uyumlu bir bağlantı isteyin."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tiện ích này yêu cầu xác minh ứng dụng mà BitChord cho iOS chưa hỗ trợ."
+            "value": "Tiện ích này yêu cầu xác minh ứng dụng mà BitChord cho iOS chưa hỗ trợ. Hãy yêu cầu nhà cung cấp gửi liên kết tương thích với iOS."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此插件要求进行应用验证，iOS 版 BitChord 不支持这种验证。"
+            "value": "此插件要求进行应用验证，iOS 版 BitChord 不支持这种验证。 请向提供商索取兼容 iOS 的链接。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此外掛程式需要進行 App 驗證，iOS 版 BitChord 不支援這種驗證。"
+            "value": "此外掛程式需要進行 App 驗證，iOS 版 BitChord 不支援這種驗證。 請向供應商索取相容於 iOS 的連結。"
           }
         }
       }
@@ -167211,6 +167200,590 @@
           "stringUnit": {
             "state": "translated",
             "value": "不確定：已儲存最接近的結果（%1$d）"
+          }
+        }
+      }
+    },
+    "lyrics_netease_timed_out": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NetEase timed out"
+          }
+        }
+      }
+    },
+    "lyrics_netease_missing_metadata": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NetEase needs more track details"
+          }
+        }
+      }
+    },
+    "addon_requested_atmos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atmos request"
+          }
+        }
+      }
+    },
+    "addon_provider_default": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provider default"
+          }
+        }
+      }
+    },
+    "lyrics_netease_invalid_response": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid response from NetEase"
+          }
+        }
+      }
+    },
+    "lyrics_netease_service_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NetEase is unavailable"
+          }
+        }
+      }
+    },
+    "adding_to_playlist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird zur Playlist hinzugefügt…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding to playlist…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadiendo a la lista…"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "در حال افزودن به فهرست پخش…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajout à la playlist…"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מוסיף לפלייליסט…"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "प्लेलिस्ट में जोड़ा जा रहा है…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menambahkan ke playlist…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiunta alla playlist…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレイリストに追加中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생목록에 추가 중…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodawanie do playlisty…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionando à playlist…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавление в плейлист…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lägger till i spellistan…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำลังเพิ่มลงในเพลย์ลิสต์…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalma listesine ekleniyor…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang thêm vào danh sách phát…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在添加到播放列表…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加入播放列表…"
+          }
+        }
+      }
+    },
+    "lyrics_netease_no_timing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usable timing from NetEase"
+          }
+        }
+      }
+    },
+    "addon_requested_quality": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested quality"
+          }
+        }
+      }
+    },
+    "lyrics_netease_connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t reach NetEase"
+          }
+        }
+      }
+    },
+    "lyrics_netease_secure_connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t connect securely to NetEase"
+          }
+        }
+      }
+    },
+    "lyrics_plain_preview": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics without timing"
+          }
+        }
+      }
+    },
+    "addon_returned_format": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Provider format"
+          }
+        }
+      }
+    },
+    "lyrics_netease_rate_limited": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many NetEase requests. Try again later."
+          }
+        }
+      }
+    },
+    "music_haptics_unidentified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No confirmed recording ID for this track."
+          }
+        }
+      }
+    },
+    "lyrics_netease_no_match": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching recording on NetEase"
+          }
+        }
+      }
+    },
+    "addon_fallback_format": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atmos fallback"
+          }
+        }
+      }
+    },
+    "music_haptics_checking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking Music Haptics for this recording…"
+          }
+        }
+      }
+    },
+    "queue_stop_clear": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppen und Warteschlange leeren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop & Clear Queue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener y vaciar la cola"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقف و پاک کردن صف"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter et vider la file"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עצירה וניקוי התור"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "रोकें और कतार साफ़ करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hentikan dan kosongkan antrean"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrompi e svuota la coda"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生を停止してキューを消去"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생 중지 및 대기열 비우기"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zatrzymaj i wyczyść kolejkę"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar e limpar a fila"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить и очистить очередь"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppa och töm kön"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หยุดและล้างคิว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durdur ve sırayı temizle"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng và xóa hàng đợi"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止播放并清空队列"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止播放並清空佇列"
+          }
+        }
+      }
+    },
+    "addon_format_help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies at Lossless quality. The provider may return another format if your choice is unavailable."
+          }
+        }
+      }
+    },
+    "queue_stop_clear_confirmation": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Wiedergabe wird gestoppt und die gesamte Warteschlange geleert. Mediathek und Downloads bleiben erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This stops playback and clears the entire queue. Your library and downloads stay intact."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se detendrá la reproducción y se vaciará toda la cola. Se conservarán tu biblioteca y tus descargas."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پخش متوقف و کل صف پاک می‌شود. کتابخانه و دانلودهای شما حفظ می‌شوند."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La lecture s’arrêtera et la file d’attente sera vidée. Votre bibliothèque et vos téléchargements seront conservés."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההשמעה תיעצר וכל התור יימחק. הספרייה וההורדות שלך יישמרו."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "प्लेबैक रुक जाएगा और पूरी कतार साफ़ हो जाएगी। आपकी लाइब्रेरी और डाउनलोड सुरक्षित रहेंगे।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pemutaran akan berhenti dan seluruh antrean akan dikosongkan. Koleksi dan unduhan Anda tetap tersimpan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La riproduzione verrà interrotta e l’intera coda verrà svuotata. La libreria e i download resteranno invariati."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生を停止し、キューをすべて消去します。ライブラリとダウンロードはそのまま残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생이 중지되고 대기열이 모두 비워집니다. 보관함과 다운로드한 항목은 유지됩니다."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odtwarzanie zostanie zatrzymane, a cała kolejka wyczyszczona. Biblioteka i pobrane pliki pozostaną bez zmian."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A reprodução será interrompida e toda a fila será limpa. A biblioteca e os downloads serão mantidos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Воспроизведение остановится, и вся очередь будет очищена. Медиатека и загрузки сохранятся."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppspelningen stoppas och hela kön töms. Biblioteket och dina hämtningar finns kvar."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การเล่นจะหยุดลงและคิวทั้งหมดจะถูกล้าง คลังและรายการดาวน์โหลดของคุณจะยังคงอยู่"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalma duracak ve tüm sıra temizlenecek. Kitaplığınız ve indirdiğiniz parçalar korunacak."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhạc sẽ dừng và toàn bộ hàng đợi sẽ bị xóa. Thư viện và nội dung tải xuống vẫn được giữ nguyên."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将停止播放并清空整个队列。资料库和已下载的内容将保留。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將停止播放並清空整個佇列。資料庫與已下載的內容會保留。"
+          }
+        }
+      }
+    },
+    "addon_format_limited": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies at Lossless quality. Dolby Atmos is unavailable or turned off in Audio Quality. Your choices are saved."
           }
         }
       }

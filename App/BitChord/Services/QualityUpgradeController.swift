@@ -693,7 +693,9 @@ final class QualityUpgradeController {
                 guard let window = await sources.warmUpgradeSwapPoint(for: song, stream: found, tag: tag, layout: layout,
                                                                       position: position, duration: reference),
                       let cache else { return true }
-                let ranges = await cache.cachedRanges(of: key)
+                // A warm can share a longer player read and finish before its fragment
+                // commits. Count only bytes the player can already read from disk.
+                let ranges = await cache.readableRanges(of: key)
                 return UpgradeWarm.covers(ranges, window)
             }
             guard !Task.isCancelled else { return }
@@ -850,7 +852,7 @@ final class QualityUpgradeController {
 
     /// Whether enough of a track `length` seconds long is left to swap in: ``minRemaining``, and with a
     /// crossfade or Automix on, enough for the swap to be done before the transition starts. The
-    /// engine holds transitions while its crossover has the standby deck (up to ``swapHold``), and
+    /// engine holds transitions while its crossover has the standby deck, and
     /// one due meanwhile came late or as a hard cut. Unknown length is a yes.
     private func roomToSwap(length: TimeInterval?) -> Bool {
         guard let player, let length, length > 0 else { return true }

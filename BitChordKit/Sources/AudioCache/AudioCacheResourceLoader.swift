@@ -38,6 +38,7 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private var fragmentHeaders: Task<Void, Never>?
     /// Where each of those not yet visited begins and ends.
     private var headerPages: [Int64: Int64] = [:]
+    private var invalidated = false
 
     init(key: AudioCacheKey, source: (any AudioRangeDataSource)?, store: AudioCacheStore, retryDelays: [Duration] = []) {
         self.key = key
@@ -55,14 +56,15 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let request = LoadingRequest(loadingRequest, queue: queue)
         let id = ObjectIdentifier(loadingRequest)
         // Registered before the task can finish and unregister itself.
-        lock.withLock {
+        return lock.withLock {
+            guard !invalidated else { return false }
             tasks[id] = Task { [weak self] in
                 guard let self else { return }
                 await self.serve(request)
                 self.lock.withLock { _ = self.tasks.removeValue(forKey: id) }
             }
+            return true
         }
-        return true
     }
 
     func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
@@ -79,17 +81,25 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             + "reads open \(open.map { "[\($0.lowerBound),\($0.upperBound))" }.joined(separator: " "))"
     }
 
-    deinit {
-        let (running, headTask) = lock.withLock { (tasks.values, directHead) }
+    /// AVFoundation may ask for more ranges after cancelLoading(). Close admission and
+    /// snapshot the readers together, then cancel outside the lock.
+    func invalidate() {
+        let (running, headTask) = lock.withLock {
+            invalidated = true
+            return (Array(tasks.values), directHead)
+        }
         for task in running { task.cancel() }
         headTask?.cancel()
         fragmentHeaders?.cancel()
     }
 
+    deinit { invalidate() }
+
     // MARK: Serving
 
     private func serve(_ request: LoadingRequest) async {
         do {
+            try Task.checkCancellation()
             if let source, !source.isCacheable {
                 try await serveDirect(request, from: source)
             } else {
@@ -97,6 +107,10 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             }
             request.finish()
         } catch {
+            if lock.withLock({ invalidated }) {
+                request.finish(with: CancellationError())
+                return
+            }
             guard !Task.isCancelled, !AudioCacheStore.isCancellation(error) else { return }
             TrackLog.w(AudioCacheStore.category, "loading \(key) failed", error: error, about: key.trackID)
             request.finish(with: error)
@@ -115,6 +129,7 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let info = try await TrackLog.about(key.trackID) {
             try await store.contentInfo(for: key, source: source, opening: opening)
         }
+        try Task.checkCancellation()
         let fullyCached = await store.cachedLength(key, position: 0, length: info.contentLength) >= info.contentLength
         request.answer(info, entireLengthAvailable: fullyCached)
         guard let range = request.dataRange(length: info.contentLength) else { return }
@@ -295,6 +310,7 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
                     continue
                 }
                 do {
+                    try Task.checkCancellation()
                     let subscription = try await store.subscribe(key, at: position, wantEnd: range.upperBound, source: source, info: info)
                     do {
                         for try await piece in subscription.stream {
@@ -398,6 +414,7 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// A source not worth caching (a file already on this device): answered straight from it.
     private func serveDirect(_ request: LoadingRequest, from source: any AudioRangeDataSource) async throws {
         var info = try await source.contentInfo()
+        try Task.checkCancellation()
         if info.contentType == nil {
             if let type = AudioContentType.uti(mimeType: info.mimeType) {
                 info.contentType = type
@@ -433,7 +450,8 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// stream (or, for anything else, whatever of the opening was read to find that out). Read
     /// once per asset, however many requests start inside it.
     private func patchedHead(of source: any AudioRangeDataSource, length: Int64) async throws -> Data {
-        let task: Task<Data, Error> = lock.withLock {
+        let task: Task<Data, Error> = try lock.withLock {
+            guard !invalidated else { throw CancellationError() }
             if let directHead { return directHead }
             directHeadGeneration &+= 1
             let generation = directHeadGeneration

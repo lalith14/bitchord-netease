@@ -15,6 +15,7 @@ import os
 ///  - LRCLIB, KuGou, Megalobiz — line-synced, but between them almost always up.
 ///  - YouTube captions and the YouTube Music Lyrics tab — keyed on the playing video.
 ///  - Genius — plain text, last resort.
+///  - NetEase — optional search by title and artist, checked against the recording duration.
 ///
 /// The first few enabled sources are asked *at the same time*, the rest once those have missed or
 /// are taking too long, and the answers are taken in order: the loop awaits them one at a time in that sequence, so a lower-priority source finishing
@@ -88,6 +89,7 @@ public final class LyricsRepository: Sendable {
             .kuGou: KuGouProvider(session: session),
             .lrcLib: LrcLibProvider(session: session),
             .genius: GeniusProvider(session: session),
+            .netEase: NetEaseProvider(session: session),
         ]
         for (source, provider) in overrides { providers[source] = provider }
         self.providers = providers
@@ -105,8 +107,10 @@ public final class LyricsRepository: Sendable {
         // everywhere every day. Reported as a live answer is, so the picker shows its row.
         let asked = await Self.signature(of: preferences)
         if !preferences.activeSources.isEmpty,
-           let recent = store?.recent(track.videoId, asked: asked, wantsWordSync: preferences.prioritizeSyllableSync),
-           preferences.activeSources.contains(recent.source) {
+           var recent = store?.recent(track.videoId, asked: asked, recording: track.isrc, wantsWordSync: preferences.prioritizeSyllableSync),
+           preferences.activeSources.contains(recent.source),
+           let checked = LyricsValidation.checked(recent.lines, title: track.title, album: track.album, durationMs: track.durationMs) {
+            recent.lines = checked
             TrackLog.d("Lyrics", "lyrics from the copy kept on the phone (\(recent.source.rawValue)); no source was asked", about: track.videoId)
             await onEvent?(.finished(recent.source, recent))
             return recent
@@ -118,14 +122,19 @@ public final class LyricsRepository: Sendable {
             prioritizeSyllableSync: preferences.prioritizeSyllableSync,
             onEvent: onEvent
         )
+        guard !Task.isCancelled else { return nil }
         if let found {
-            store?.save(found, for: track.videoId, asked: asked)
+            store?.save(found, for: track.videoId, asked: asked, recording: track.isrc ?? found.recordingCode)
             return found
         }
         // Nothing came back (no connection, usually): what was found last time, if lyrics are on.
         // Only from a source that is still switched on, and reported the way a live answer is, so
         // the provider picker shows the row the panel credits.
-        guard !Task.isCancelled, let saved = store?.load(track.videoId), preferences.activeSources.contains(saved.source) else { return nil }
+        guard var saved = store?.load(track.videoId, recording: track.isrc),
+              preferences.activeSources.contains(saved.source),
+              let checked = LyricsValidation.checked(saved.lines, title: track.title, album: track.album, durationMs: track.durationMs)
+        else { return nil }
+        saved.lines = checked
         await onEvent?(.finished(saved.source, saved))
         return saved
     }
@@ -181,6 +190,8 @@ public final class LyricsRepository: Sendable {
             album: track.album
         )
 
+        request.originalTitle = track.title
+
         // Settled before anyone is asked for words. What the caller knows beats what we
         // worked out last time, and both beat asking again.
         let known = track.isrc.flatMap { $0.kIsBlank ? nil : $0 } ?? recordings[track.videoId]
@@ -191,6 +202,7 @@ public final class LyricsRepository: Sendable {
             let identified = try? await withLyricsDeadline(Self.identifyTimeout) {
                 try await identifier.identify(identifyRequest)
             }
+            guard !Task.isCancelled else { return nil }
             if let identified = identified ?? nil, !identified.kIsBlank {
                 recordings[track.videoId] = identified
                 request.isrc = identified
@@ -240,7 +252,12 @@ public final class LyricsRepository: Sendable {
                 // Whoever lost the race is no longer worth waiting on — but is waited for, so
                 // their cancellation is reported before this returns.
                 await bag.cancelAndDrain()
-                return winner ?? lineSynced
+                guard !Task.isCancelled else { return nil }
+                let selected = winner ?? lineSynced
+                if started.isrc == nil, let code = selected?.recordingCode {
+                    recordings[started.videoId] = code
+                }
+                return selected
             } onCancel: {
                 bag.cancelAll()
                 sharedDocs.cancelAll()
@@ -266,14 +283,30 @@ public final class LyricsRepository: Sendable {
                 await onEvent?(.cancelled(source))
                 return nil
             }
-            if let isrc = answer?.isrc { recordings[request.videoId] = isrc }
-            let found = answer.map { Self.result(source, $0.lines, credit: $0.spicyCredit) }
+            let found = answer.flatMap { answer -> LyricsResult? in
+                let code = ResolvedStream.recordingCode(answer.isrc)
+                if let code, let wanted = ResolvedStream.recordingCode(request.isrc), code != wanted {
+                    TrackLog.i("Lyrics", "Rejected \(source.rawValue) conflicting recording", about: request.videoId)
+                    return nil
+                }
+                guard source != .spicyLyrics || answer.spicyCredit != nil,
+                      let lines = LyricsValidation.checked(answer.lines, title: request.originalTitle ?? request.title,
+                                                           album: request.album, durationMs: request.durationMs) else {
+                    TrackLog.i("Lyrics", "Rejected \(source.rawValue) language, text or credits", about: request.videoId)
+                    return nil
+                }
+                var result = Self.result(source, lines, credit: answer.spicyCredit)
+                result.recordingCode = code
+                return result
+            }
             lyricsLog.debug("\(source.rawValue, privacy: .public): \(found.map { "\($0.lines.count) lines, word-synced \($0.isWordSynced)" } ?? "miss", privacy: .public)")
             await onEvent?(.finished(source, found))
             return found
         } catch {
             if Task.isCancelled || error is CancellationError {
                 await onEvent?(.cancelled(source))
+            } else if let failure = error as? LyricsProviderFailure {
+                await onEvent?(.failed(source, failure))
             } else {
                 lyricsLog.debug("\(source.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 await onEvent?(.finished(source, nil))

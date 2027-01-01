@@ -1,6 +1,7 @@
 import AudioCache
 import AVFoundation
 import BitChordCore
+import Downloads
 import Playback
 import PlaybackPolicy
 import Sources
@@ -340,6 +341,11 @@ final class PlaybackSourceFactory {
             let file = FileAudioSource(url: saved.url, mimeType: "audio/mp4", requiresYouTubeDurationFix: true)
             return .asset { cache.makeAsset(for: key, source: file) }
         }
+        // Imports have no remote recording ID. Check the library first because an update
+        // may have moved a valid file out from under the queue's saved absolute path.
+        if LocalMusicImporter.isImportedID(song.videoId) {
+            return .unavailable(AudioSourcesExhausted("This imported file is missing. Import it again in Local Music."))
+        }
         if let rendition = renditions[Self.itemID(for: song)], let stream = rendition.stream {
             let open = forcedAssetFactory(for: song, stream: stream, tag: rendition.tag)
             return .resolvedAsset { (try await open(), stream) }
@@ -599,7 +605,7 @@ final class PlaybackSourceFactory {
 
     /// Whether `song` plays straight from a file on disk or a local `MPMediaLibrary` asset.
     nonisolated static func isLocalDeviceTrack(_ song: Song) -> Bool {
-        localFileURL(of: song) != nil || mediaLibraryURL(of: song) != nil
+        LocalMusicImporter.isImportedID(song.videoId) || localFileURL(of: song) != nil || mediaLibraryURL(of: song) != nil
     }
 
     /// Best local file or `ipod-library://` asset URL for audio spec inspection.
@@ -632,6 +638,18 @@ final class PlaybackSourceFactory {
         }
     }
 
+    private nonisolated static func providerCopyKey(_ videoID: String, atmos: Bool, variant: String?) -> AudioCacheKey {
+        guard let variant else { return .substitute(videoId: videoID, atmosAllowed: atmos) }
+        return AudioCacheKey(trackID: videoID, rendition: "alt-" + variant)
+    }
+
+    /// An explicit Atmos preference can get a stereo fallback today and an immersive
+    /// mix tomorrow. Keep the fallback for offline playback without filling the
+    /// requested slot or combining the two files' bytes.
+    private nonisolated static func fallbackKey(_ key: AudioCacheKey) -> AudioCacheKey {
+        AudioCacheKey(rawValue: key.rawValue + "-fallback")
+    }
+
     nonisolated static func cachedCopy(among known: [AudioCacheRendition], videoId: String, pinned: Bool,
                                        wantsLossless: Bool, atmosAllowed: Bool, offline: Bool,
                                        asksSourcesFirst: Bool = false, preferPremium: Bool = false,
@@ -659,7 +677,8 @@ final class PlaybackSourceFactory {
     /// fetched while Atmos was on (`#alt`, where `#alt-noatmos` is the one fetched with it off).
     nonisolated static func playsOffDisk(_ key: AudioCacheKey, pinned: Bool, atmosAllowed: Bool) -> Bool {
         let upgrade = isUpgradeCopy(key)
-        let mayBeAtmos = upgrade || key == .substitute(videoId: key.trackID, atmosAllowed: true)
+        let mayBeAtmos = upgrade || (key.isSubstitute && key.rendition?.hasPrefix("alt-noatmos") != true)
+            || key.rendition?.hasPrefix("mix-") == true
         return !(pinned && (key.isSubstitute || upgrade)) && !(mayBeAtmos && !atmosAllowed)
     }
 
@@ -700,6 +719,10 @@ final class PlaybackSourceFactory {
         return { [weak self] in
             let wanted = request()
             let atmos = atmosAllowed()
+            let variant = (resolver as? SourceResolver)?.addonCacheVariant(
+                for: wanted, sourceID: sourceKey?.configId, atmos: atmos)
+            let providerKey = sourceKey.map { AudioCacheKey.source($0.configId, track: $0.trackId, rendition: variant) }
+                ?? PlaybackSourceFactory.providerCopyKey(song.videoId, atmos: atmos, variant: variant)
             let premium = youtubePremiumAllowed()
             let youtubeCodec = youtubeAudioCodec()
             let youtubeKey = PlaybackSourceFactory.youtubeCacheKey(videoId: song.videoId, premium: premium, codec: youtubeCodec)
@@ -709,9 +732,15 @@ final class PlaybackSourceFactory {
             // every rendition the row owns, with whether each is whole.
             if let cache {
                 var cachedKey: AudioCacheKey?
-                if let sourceKey {
-                    let key = AudioCacheKey.source(sourceKey.configId, track: sourceKey.trackId)
-                    if await cache.isFullyCached(key) { cachedKey = key }
+                if sourceKey != nil {
+                    if await cache.isFullyCached(providerKey) {
+                        cachedKey = providerKey
+                    } else if variant != nil, isOffline(), await cache.isFullyCached(Self.fallbackKey(providerKey)) {
+                        cachedKey = Self.fallbackKey(providerKey)
+                    }
+                } else if variant != nil && !pinned && !isOffline() && song.playbackSourceId != LocalBrowseID.offlineBackup {
+                    // A complete pre-edit upgrade or YouTube copy must not bypass the new preference.
+                    if await cache.isFullyCached(providerKey) { cachedKey = providerKey }
                 } else {
                     // Played from the Offline backup page: the listener asked for what is on this
                     // device, so it starts off the disk and any better copy swaps in afterwards.
@@ -918,6 +947,7 @@ final class PlaybackSourceFactory {
                 stamped.expiresAt = min(stamped.expiresAt ?? .distantFuture, Date().addingTimeInterval(ReadAheadStreams.freshness))
             }
             let stream = stamped
+            let resolvedKey = variant != nil && stream.isAddonAtmosFallback ? Self.fallbackKey(providerKey) : providerKey
             let refindAhead = refind
             facts.record(itemID: itemID, stream: stream)
             if sourceKey == nil {
@@ -933,7 +963,10 @@ final class PlaybackSourceFactory {
             let foundAgain: HTTPAudioSource.Resolver?
             if let refindAhead {
                 foundAgain = {
-                    if let fresh = try? await refindAhead(), fresh.origin == stream.origin, fresh.sourceConfigId == stream.sourceConfigId {
+                    if let fresh = try? await refindAhead(), fresh.origin == stream.origin, fresh.sourceConfigId == stream.sourceConfigId,
+                       fresh.requestedAddonQuality == stream.requestedAddonQuality,
+                       fresh.requestedAddonAtmos == stream.requestedAddonAtmos,
+                       fresh.format.isDolbyAtmos == stream.format.isDolbyAtmos {
                         return fresh
                     }
                     // Nobody else's copy: the one found plays on until its server refuses it.
@@ -951,8 +984,7 @@ final class PlaybackSourceFactory {
             // for the whole play and starts with nothing buffered.
             if let cache, stream.origin != .youtube, SegmentedAudioSource.handles(stream),
                let source = await segmented?.source(for: stream, refresh: foundAgain, listening: { await MainActor.run { factory?.isPlaying(song.videoId) ?? true } }) {
-                let key = sourceKey.map { AudioCacheKey.source($0.configId, track: $0.trackId) }
-                    ?? .substitute(videoId: song.videoId, atmosAllowed: atmos)
+                let key = resolvedKey
                 playingKeys.set(key.rawValue, for: song.videoId, item: itemID)
                 let factory = self
                 await MainActor.run { factory?.completeLater(key, source: source, videoId: song.videoId) }
@@ -984,11 +1016,7 @@ final class PlaybackSourceFactory {
                     refresh = nil
                 }
             default:
-                if let sourceKey {
-                    key = AudioCacheKey.source(sourceKey.configId, track: sourceKey.trackId)
-                } else {
-                    key = .substitute(videoId: song.videoId, atmosAllowed: atmos)
-                }
+                key = resolvedKey
                 refresh = foundAgain
             }
             playingKeys.set(key.rawValue, for: song.videoId, item: itemID)
@@ -1035,6 +1063,7 @@ final class PlaybackSourceFactory {
         let onRefused = self.onRefused
         let session = self.session
         let atmos = atmosAllowed()
+        let variant = (resolver as? SourceResolver)?.addonCacheVariant(for: request, atmos: atmos)
         let readAheadStreams = self.readAheadStreams
         let cache = self.cache
         let segmented = self.segmented
@@ -1073,7 +1102,7 @@ final class PlaybackSourceFactory {
                 codec: youtubeAudioCodec()
             )
             // Where the open reads the sources' copy.
-            let copyKey = AudioCacheKey.substitute(videoId: song.videoId, atmosAllowed: atmos)
+            let copyKey = Self.providerCopyKey(song.videoId, atmos: atmos, variant: variant)
             let refused = streamChoice.substitutesRefused(for: song.videoId)
             // Started after the playing track's start, not alongside it: on a weak link the start
             // has the connection to itself (Android waits 8 s before reading ahead at all).
@@ -1091,7 +1120,8 @@ final class PlaybackSourceFactory {
                         // Its opening onto disk where the open reads it, so a skip onto the track
                         // plays the sources' copy from the first byte.
                         guard let cache, !stream.belowRequest, let source = await copySource(stream) else { return }
-                        await cache.warmRange(copyKey, source: source, range: 0..<PlaybackSourceFactory.openingBytes)
+                        let key = variant != nil && stream.isAddonAtmosFallback ? Self.fallbackKey(copyKey) : copyKey
+                        await cache.warmRange(key, source: source, range: 0..<PlaybackSourceFactory.openingBytes)
                     }
                     return lookup.task
                 }
@@ -1099,6 +1129,7 @@ final class PlaybackSourceFactory {
                 // (`lookupJoinWait`).
                 warmUp = {
                     await holdForStart()
+                    try Task.checkCancellation()
                     _ = try await lookUp().value
                 }
                 // In Low Data Mode the next track gets only its opening, like the tracks after it.
@@ -1107,29 +1138,31 @@ final class PlaybackSourceFactory {
                     // rather than on what a slow link delivers past the opening. Read-ahead's own
                     // pass for the next track fetches it (no byte twice, and it stops when the
                     // queue moves on), from whatever the look ahead finds.
-                    let copy = LookAheadCopySource {
+                    let copy: AudioCachePrefetchItem.SourceLookup = {
                         let stream: ResolvedStream
                         if let kept = readAheadStreams.stream(for: song.videoId, request: request, atmosAllowed: atmos) {
                             stream = kept
                         } else {
                             await holdForStart()
+                            try Task.checkCancellation()
                             stream = try await lookUp().value
                         }
-                        guard !stream.belowRequest else { return nil }
+                        guard !stream.belowRequest, variant == nil || !stream.isAddonAtmosFallback else { return nil }
                         return await copySource(stream)
                     }
-                    return AudioCachePrefetchItem(key: copyKey, source: copy, warmUp: warmUp)
+                    return AudioCachePrefetchItem(key: copyKey, resolveSource: copy, warmUp: warmUp)
                 }
             } else {
                 warmUp = {
                     await holdForStart()
+                    try Task.checkCancellation()
                     _ = try await warmer.resolveStream(for: song, request: request)
                 }
                 if isNext, !needsSource, !request.readsAheadFromSources, !refused, quickCopy != nil {
                     // Off: the quick sources' copy of the next track, whole onto disk. Only the
                     // track's open (the engine's gapless preload) asks them, and it starts on what
                     // it keeps, so read-ahead never fetches a copy the open didn't choose.
-                    let copy = LookAheadCopySource {
+                    let copy: AudioCachePrefetchItem.SourceLookup = {
                         // The open asks once the playing track sounds; give it that long to start.
                         let deadline = ContinuousClock.now + soundingWait + .seconds(5)
                         while readAheadStreams.stream(for: song.videoId, request: request, atmosAllowed: atmos) == nil, ContinuousClock.now < deadline {
@@ -1139,16 +1172,18 @@ final class PlaybackSourceFactory {
                             }
                             try await Task.sleep(for: .milliseconds(250))
                         }
+                        try Task.checkCancellation()
                         // Only a kept answer: one the open let go of (it started the row on another
                         // copy, under the same key) isn't. Without one, YouTube's URL is warmed, as
                         // for the tracks after it.
                         guard let kept = readAheadStreams.stream(for: song.videoId, request: request, atmosAllowed: atmos) else {
-                            _ = try? await warmer.resolveStream(for: song, request: request)
+                            _ = try await warmer.resolveStream(for: song, request: request)
                             return nil
                         }
+                        guard variant == nil || !kept.isAddonAtmosFallback else { return nil }
                         return await copySource(kept)
                     }
-                    return AudioCachePrefetchItem(key: copyKey, source: copy, warmUp: warmUp)
+                    return AudioCachePrefetchItem(key: copyKey, resolveSource: copy, warmUp: warmUp)
                 }
             }
             guard needsSource else {
@@ -1156,14 +1191,18 @@ final class PlaybackSourceFactory {
             }
             // YouTube's next track: its first bytes wait for the playing track's start too, not just
             // read-ahead's own 2 s grace.
-            let source = WebMToFMP4AudioSource(
-                upstream: HTTPAudioSource(session: session, onRefused: onRefused) {
-                    await holdForStart()
-                    return try await resolver.resolveStream(for: song, request: request)
-                },
-                key: key
-            )
-            return AudioCachePrefetchItem(key: key, source: source, warmUp: warmUp)
+            let refresh: HTTPAudioSource.Resolver = {
+                try await resolver.resolveStream(for: song, request: request)
+            }
+            return AudioCachePrefetchItem(key: key, resolveSource: {
+                await holdForStart()
+                try Task.checkCancellation()
+                let stream = try await refresh()
+                return WebMToFMP4AudioSource(
+                    upstream: HTTPAudioSource(stream: stream, session: session, refresh: refresh, onRefused: onRefused),
+                    key: key
+                )
+            }, warmUp: warmUp)
         }
     }
 
@@ -1460,94 +1499,6 @@ final class ReadAheadStreams: @unchecked Sendable {
             return tasks
         }
         for task in running { task.cancel() }
-    }
-}
-
-/// The next track's own copy as read-ahead's byte source, before anyone knows what it is: `find`
-/// waits for the look ahead and hands back the copy's source, or nil when there is nothing to put
-/// under the sources' key (YouTube's stand-in). Found once, however often the cache asks (its
-/// whole-file pass retries); only a lookup that failed is asked again.
-final class LookAheadCopySource: AudioRangeDataSource, @unchecked Sendable {
-    struct NoCopy: Error, CustomStringConvertible {
-        var description: String { "the look ahead found no copy of the sources' to fetch" }
-    }
-
-    private let find: @Sendable () async throws -> (any AudioRangeDataSource)?
-    private let lock = NSLock()
-    private var finding: Task<any AudioRangeDataSource, Error>?
-    private var found: (any AudioRangeDataSource)?
-    private var expected: Int64?
-
-    init(find: @escaping @Sendable () async throws -> (any AudioRangeDataSource)?) {
-        self.find = find
-    }
-
-    private func copy() async throws -> any AudioRangeDataSource {
-        let task = lock.withLock { () -> Task<any AudioRangeDataSource, Error> in
-            if let finding { return finding }
-            let find = self.find
-            let task = Task<any AudioRangeDataSource, Error> {
-                guard let source = try await find() else { throw NoCopy() }
-                return source
-            }
-            finding = task
-            return task
-        }
-        let source: any AudioRangeDataSource
-        do {
-            source = try await task.value
-        } catch {
-            // A failed lookup is asked again on the cache's next retry; a copy that isn't the
-            // sources' stays the answer, rather than a fresh race on every retry.
-            if !(error is NoCopy) { lock.withLock { if finding == task { finding = nil } } }
-            throw error
-        }
-        let expected = lock.withLock { () -> Int64? in
-            found = source
-            return self.expected
-        }
-        source.expectContentLength(expected)
-        return source
-    }
-
-    func expectContentLength(_ length: Int64?) {
-        let source = lock.withLock { () -> (any AudioRangeDataSource)? in
-            expected = length
-            return found
-        }
-        source?.expectContentLength(length)
-    }
-
-    func contentInfo() async throws -> AudioContentInfo {
-        try await copy().contentInfo()
-    }
-
-    func read(_ range: Range<Int64>) async throws -> Data {
-        try await copy().read(range)
-    }
-
-    func stream(_ range: Range<Int64>) -> AsyncThrowingStream<Data, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                do {
-                    let source = try await self.copy()
-                    try Task.checkCancellation()
-                    for try await piece in source.stream(range) { continuation.yield(piece) }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
-    }
-
-    var cacheOrigin: StreamOrigin? { lock.withLock { found }?.cacheOrigin }
-    var cacheISRC: String? { lock.withLock { found }?.cacheISRC }
-
-    /// The copy's own, once found; until then the cache's default.
-    var maxRangeBytes: Int64 {
-        lock.withLock { found }?.maxRangeBytes ?? 1_024 * 1_024
     }
 }
 

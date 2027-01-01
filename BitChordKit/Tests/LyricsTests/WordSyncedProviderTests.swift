@@ -4,8 +4,8 @@ import XCTest
 /// The wire formats the smaller providers use (ported from Android's `ProviderLyricsTest`).
 final class ProviderLyricsFormatTests: XCTestCase {
 
-    func testAllFourteenProvidersAreExposed() {
-        XCTAssertEqual(LyricsSource.allCases.count, 14)
+    func testAllFifteenProvidersAreExposed() {
+        XCTAssertEqual(LyricsSource.allCases.count, 15)
         for source in [LyricsSource.lrcRed, .betterLyricsPortato, .spicyLyrics, .megalobiz, .youtubeTranscript, .youtubeMusic] {
             XCTAssertTrue(LyricsSource.allCases.contains(source))
         }
@@ -108,7 +108,7 @@ final class AppleCatalogueProviderTests: XCTestCase {
             request.url?.host == "lrc.red" ? .ok(ttml) : .ok(search)
         }
         let bini = BiniLyricsProvider(session: session)
-        let request = LyricsProviderRequest(videoId: "4D7u5KF7SP8", title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
+        let request = LyricsProviderRequest(videoId: "4D7u5KF7SP8", title: "Get Lucky (feat. Pharrell Williams & Nile Rodgers) [Radio Edit]", artist: "Daft Punk", durationMs: 248_000)
         let isrc = try await bini.identify(request)
         XCTAssertEqual(isrc, "USQX91300809")
         var withISRC = request

@@ -15,10 +15,9 @@ private struct MusicHapticsIndicator: View {
 
     var body: some View {
         if let label {
-            let active = playing && haptics.status == .playing
-            Image(systemName: active ? "apple.haptics.and.music.note" : "apple.haptics.and.music.note.slash")
+            Image(systemName: symbol)
                 .font(.callout)
-                .foregroundStyle(.white.opacity(active ? 1 : 0.7))
+                .foregroundStyle(.white.opacity(emphasis))
                 .fixedSize()
                 .accessibilityLabel(L10n.tr("music_haptics"))
                 .accessibilityValue(label)
@@ -26,9 +25,28 @@ private struct MusicHapticsIndicator: View {
         }
     }
 
+    private var emphasis: Double {
+        switch haptics.status {
+        case .playing where playing: return 1
+        case .ready, .playing: return playing ? 0.75 : 0.5
+        default: return 0.7
+        }
+    }
+
+    private var symbol: String {
+        switch haptics.status {
+        case .unavailable: return "apple.haptics.and.exclamationmark.triangle"
+        case .ready, .playing: return "apple.haptics.and.music.note"
+        case .checking: return "ellipsis.circle"
+        case .inactive, .unidentified: return "questionmark.circle"
+        }
+    }
+
     private var label: String? {
         switch haptics.status {
-        case .inactive, .checking: return nil
+        case .inactive: return nil
+        case .checking: return L10n.tr("music_haptics_checking")
+        case .unidentified: return L10n.tr("music_haptics_unidentified")
         case .unavailable: return L10n.tr("music_haptics_unavailable")
         case .ready, .playing:
             if !playing { return L10n.tr("music_haptics_paused") }
@@ -529,7 +547,8 @@ enum PlayerQuality {
             isLoading: initialLoad,
             stillRacing: player.qualityUpgrade?.isUpgrading == true || NerdStats.shared.isRacing(song.videoId),
             effectiveQuality: ceiling,
-            stats: stats
+            stats: stats,
+            renderingAtmos: stats?.mimeType == "audio/eac3" && AudioOutputStatus.shared.current.renderingMode == .dolbyAtmos
         )
         switch badge {
         case .dataSaver, .mediumQuality: return nil

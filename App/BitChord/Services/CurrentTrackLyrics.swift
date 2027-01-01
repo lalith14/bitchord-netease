@@ -25,15 +25,16 @@ final class CurrentTrackLyrics {
     @ObservationIgnored private let makeSession: @MainActor () -> LyricsSession
     @ObservationIgnored private var tracker: ChangeTracker?
 
-    /// What re-runs the lookup, as in Android's `LaunchedEffect(song.videoId, player.durationMs,
-    /// syncedLyrics, lyricsSources)`: the track, the player's own length (it lands a beat after
-    /// the track), and the two lyric settings — so turning a source on or off applies to the
-    /// track already playing, not only the next one.
+    /// Only changes to the effective order of enabled sources require a new lookup.
     struct Key: Equatable {
         var videoId: String?
+        // Re-importing a missing track can restore its file without changing its ID or length.
+        var fileURL: URL?
         var playerDurationMs: Int
         var syncedLyrics: Bool
         var lyricsSources: [String]
+        var prioritizeSyllableSync: Bool
+        var recording: String?
         var betterLyricsExpiry: Date?
     }
 
@@ -50,10 +51,11 @@ final class CurrentTrackLyrics {
     func follow(player: PlayerController, settings: AppSettings) {
         tracker?.cancel()
         tracker = ChangeTracker.track({ [weak player] in
-            Self.key(song: player?.currentSong, playerDuration: player?.duration ?? 0, settings: settings)
+            Self.key(player: player, settings: settings)
         }) { [weak self, weak player] _ in
             guard let self, let player else { return }
-            self.update(song: player.currentSong, playerDuration: player.duration, settings: settings)
+            self.update(song: player.currentSong, playerDuration: player.duration,
+                        settings: settings, sources: player.sources, recording: Self.recordingCode(player))
         }
     }
 
@@ -62,14 +64,39 @@ final class CurrentTrackLyrics {
         tracker = nil
     }
 
+    static func key(player: PlayerController?, settings: AppSettings) -> Key {
+        var key = key(song: player?.currentSong, playerDuration: player?.duration ?? 0, settings: settings)
+        key.fileURL = player?.engine.currentItem?.fileURL
+        key.recording = player.flatMap(recordingCode)
+        return key
+    }
+
+    private static func recordingCode(_ player: PlayerController) -> String? {
+        guard let item = player.engine.currentItem, item.trackID == player.currentSong?.videoId else { return nil }
+        return player.engine.currentRecordingCode ?? ResolvedStream.recordingCode(item.localISRC)
+    }
+
     static func key(song: Song?, playerDuration: TimeInterval, settings: AppSettings) -> Key {
         Key(
             videoId: song?.videoId,
             playerDurationMs: playerDuration > 0 ? Int(playerDuration * 1_000) : 0,
             syncedLyrics: settings.syncedLyrics,
-            lyricsSources: settings.lyricsSources.map(\.rawValue).sorted(),
+            lyricsSources: settings.lyricsSourceOrder.filter(settings.lyricsSources.contains).map(\.rawValue),
+            prioritizeSyllableSync: settings.prioritizeSyllableSync,
             betterLyricsExpiry: BetterLyricsConnection.shared.expiresAt
         )
+    }
+
+    /// Restored rows can still name the previous app container. For a stale file reference,
+    /// use the same ID-based library lookup as playback, including while the queue is paused.
+    static func track(for song: Song, playerDuration: TimeInterval, sources: PlaybackSourceFactory?, recording: String? = nil) -> LyricsTrack {
+        var file = PlaybackSourceFactory.localFileURL(of: song)
+        if file == nil, song.localPath != nil || song.localUri?.hasPrefix("file://") == true {
+            file = sources?.savedFile(song)?.url
+        }
+        return LyricsTrack(videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName,
+                           durationMs: playerDuration > 0 ? Int(playerDuration * 1_000) : song.durationMillis,
+                           isrc: recording, localFileURL: file)
     }
 
     /// Android's `MainViewModel.loadLyrics` call site: the player's length, and the catalogue's
@@ -77,22 +104,17 @@ final class CurrentTrackLyrics {
     /// duration at all, and a lookup that waited for one would wait for ever); a downloaded or
     /// imported file is read for its own lyrics first. Loading what is already loaded is a
     /// cheap no-op inside the session.
-    func update(song: Song?, playerDuration: TimeInterval, settings: AppSettings) {
-        guard let song else {
-            if trackId != nil {
-                trackId = nil
-                session = makeSession()
-            }
-            return
-        }
-        if song.videoId != trackId {
-            trackId = song.videoId
+    func update(song: Song?, playerDuration: TimeInterval, settings: AppSettings,
+                sources: PlaybackSourceFactory? = nil, recording: String? = nil) {
+        if song?.videoId != trackId {
+            // Replacing the session alone leaves its automatic and manual provider tasks running.
+            if trackId != nil { session.reset() }
+            trackId = song?.videoId
             session = makeSession()
         }
-        let durationMs = playerDuration > 0 ? Int(playerDuration * 1_000) : song.durationMillis
+        guard let song else { return }
         session.load(
-            LyricsTrack(videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName,
-                        durationMs: durationMs, localFileURL: PlaybackSourceFactory.localFileURL(of: song)),
+            Self.track(for: song, playerDuration: playerDuration, sources: sources, recording: recording),
             preferences: LyricsPreferences(settings: settings)
         )
     }

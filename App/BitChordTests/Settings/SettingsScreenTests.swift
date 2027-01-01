@@ -90,8 +90,11 @@ final class SettingsSearchTests: XCTestCase {
 
     /// Android-only rows (PORTING §3) are not offered on iOS.
     func testAndroidOnlyRowsAreNotListed() {
-        for query in ["usb", "pcm", "refresh rate", "liquid glass", "music folder"] {
+        for query in ["pcm", "refresh rate"] {
             XCTAssertTrue(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(query)).isEmpty, query)
+        }
+        for (query, row) in [("usb", SettingsRowID.pureAudio), ("liquid glass", .liquidGlass), ("music folder", .localMusicFolder)] {
+            XCTAssertTrue(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(query))).contains(row), query)
         }
     }
 

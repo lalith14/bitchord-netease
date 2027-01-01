@@ -88,11 +88,33 @@ public final class AudioPlayerEngine {
     public internal(set) var hasEnded = false
     /// Seconds into ``currentItem``.
     public internal(set) var position: TimeInterval = 0
+    /// For frame-driven overlays only. The published position already holds the target
+    /// while seeking or opening an item. Never borrow the previous deck's clock.
+    public var presentationPosition: TimeInterval {
+        guard let item = currentItem, active.current?.item.id == item.id else { return position }
+        // During preroll AVFoundation winds the timebase up from just before the
+        // requested point. A seek (including a rewind) updates position immediately,
+        // so use that reading as the floor until the media clock catches up.
+        return max(position, active.presentationPosition ?? position)
+    }
+
     /// Length of ``currentItem``: the decoder's once known, else the catalogue's; 0 when unknown.
     public internal(set) var duration: TimeInterval = 0
     /// Length of ``currentItem`` reported by the decoder (or known segmented playlist length), nil
     /// while the item has only the catalogue estimate.
     public var decodedDuration: TimeInterval? { active.current?.decodedDuration }
+
+    /// Identity of the actual open asset, including cache rendition and recovery replacements.
+    public var currentAssetURL: URL? {
+        guard let entry = active.current, entry.item.id == currentItem?.id else { return nil }
+        return entry.asset.url
+    }
+    /// Only recording metadata supplied by the current deck, independent of Music Haptics.
+    var publishedRecording: (itemID: String, code: String)?
+    public var currentRecordingCode: String? {
+        guard let publishedRecording, publishedRecording.itemID == currentItem?.id else { return nil }
+        return publishedRecording.code
+    }
     public internal(set) var lastError: PlaybackError?
     public internal(set) var stats: PlaybackStats?
     /// How ``currentItem``'s audio reaches the output: through the DSP tap, bit-transparent
@@ -115,6 +137,9 @@ public final class AudioPlayerEngine {
     var storedTransitionsSuspended = false
     /// The resolved animated covers for the current item; the app sets them, item changes clear them.
     var storedAnimatedArtworks: [NowPlayingAnimatedArtwork] = []
+    #if os(iOS)
+    @ObservationIgnored var lastArtworkReport: String?
+    #endif
 
     // MARK: - Settings
 
@@ -375,7 +400,7 @@ public final class AudioPlayerEngine {
         remoteCommands?.deactivate()
         remoteCommandsActive = false
         #if os(iOS)
-        if #available(iOS 18.0, *) { _ = (hapticsObserver as? MusicHaptics)?.update(nil) }
+        if #available(iOS 18.0, *) { _ = (hapticsObserver as? MusicHaptics)?.update(nil, playing: false) }
         #endif
         nowPlaying?.publish(nil)
         nowPlaying?.publishPlaybackState(isPlaying: false, hasItem: false)
@@ -422,8 +447,8 @@ public final class AudioPlayerEngine {
         deck.player.isMuted = isMuted
         deck.onEvent = { [weak self] deck, event in self?.handle(event, from: deck) }
         deck.clockIsSlow = slowsClock && !skipSilence
-        deck.observePeriodically(every: configuration.positionUpdateInterval) { [weak self] deck in
-            self?.positionTick(deck)
+        deck.observePeriodically(every: configuration.positionUpdateInterval) { [weak self] deck, time in
+            self?.positionTick(deck, at: time)
         }
     }
 
@@ -533,7 +558,7 @@ public final class AudioPlayerEngine {
                 active.pause()
             }
             itemBecameCurrent(entry.item, reason: .requested)
-            entryBecameCurrent(entry)
+            entryBecameCurrent(entry, startingAt: 0)
             return
         }
         openItem(item, at: start, reason: .requested)
@@ -578,6 +603,8 @@ public final class AudioPlayerEngine {
     public func seek(to time: TimeInterval) {
         guard currentItem != nil else { return }
         crossfade.onSeek()
+        // A seek changes the timebase. Its jump isn't elapsed playback on the previous clock.
+        clockWatch = nil
         endLiveSkip()
         shortEnd = nil
         let upper = duration > 0 ? duration : max(time, 0)
@@ -604,14 +631,14 @@ public final class AudioPlayerEngine {
         let seeking = ContinuousClock.now
         let soughtEntry = active.current
         let itemID = currentItem?.id
-        active.seek(to: target) { [weak self] _ in
-            guard let self, let soughtEntry,
+        active.seek(to: target) { [weak self] finished in
+            guard finished, let self, let soughtEntry,
                   self.active.current === soughtEntry,
                   self.currentItem?.id == itemID,
                   self.active.player.currentItem === soughtEntry.playerItem else { return }
             self.position = self.active.position
             self.publishNowPlaying()
-            self.logClock("a seek to \(String(format: "%.3f", target))s, \(TrackLog.ms(since: seeking))ms after it was asked for", on: self.active)
+            self.logClock("a seek to \(String(format: "%.3f", target))s, \(TrackLog.ms(since: seeking))ms after it was asked for", on: self.active, at: self.position)
         }
         publishNowPlaying()
         checkpoint()
@@ -877,7 +904,7 @@ public final class AudioPlayerEngine {
         if playing, let item = currentItem, let opened = awaitingFirstAudio, opened.itemID == item.id {
             PlaybackLog.info("first audio for \(item.id) \(TrackLog.ms(since: opened.since))ms after it was asked for", about: item.trackID)
             awaitingFirstAudio = nil
-            logClock("first audio", on: active)
+            logClock("first audio", on: active, at: position)
         }
         if playing != isPlaying {
             isPlaying = playing

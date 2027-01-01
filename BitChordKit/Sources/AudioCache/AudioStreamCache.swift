@@ -271,8 +271,31 @@ public final class AudioStreamCache: Sendable {
 
     /// Read the exact cache entry already opened by this asset. Never resolve another copy.
     public static func recordingCode(of asset: AVAsset) async -> String? {
-        guard let loader = resourceLoader(of: asset) else { return nil }
-        return await loader.store.recordingCode(of: loader.key)
+        await recordingMetadata(of: asset).code
+    }
+
+    public static func recordingMetadata(of asset: AVAsset) async -> (code: String?, origin: StreamOrigin?) {
+        guard let loader = resourceLoader(of: asset) else { return (nil, nil) }
+        return await loader.store.recordingMetadata(of: loader.key)
+    }
+
+    package typealias HapticMetadata = (code: String?, origin: StreamOrigin?, match: String?, generation: Int?)
+
+    package static func hapticMetadata(of asset: AVAsset) async -> HapticMetadata {
+        guard let loader = resourceLoader(of: asset) else { return (nil, nil, nil, nil) }
+        return await loader.store.hapticMetadata(of: loader.key)
+    }
+
+    package static func rememberHapticMatch(_ code: String, for asset: AVAsset, generation: Int) async {
+        guard let loader = resourceLoader(of: asset) else { return }
+        await loader.store.rememberHapticMatch(code, for: loader.key, generation: generation)
+    }
+
+    /// Only for a discarded, privately opened asset. Its precise-timing copy shares this loader.
+    /// Other assets reading the same cache key keep their own subscriptions.
+    package static func abandonAsset(_ asset: AVURLAsset) {
+        resourceLoader(of: asset)?.invalidate()
+        asset.cancelLoading()
     }
 
     private static func resourceLoader(of asset: AVAsset) -> AudioCacheResourceLoader? {
@@ -400,7 +423,13 @@ public final class AudioStreamCache: Sendable {
         await store.cachedPrefixBytes(key)
     }
 
-    /// The byte ranges of `key` on disk, merged.
+    /// Ranges a player can read now, including bytes written by an active fetch in
+    /// this rendition's generation. Use cachedRanges for durable cache accounting.
+    public func readableRanges(of key: AudioCacheKey) async -> [Range<Int64>] {
+        await store.availableRuns(key)
+    }
+
+    /// The committed byte ranges of `key` on disk, merged.
     public func cachedRanges(of key: AudioCacheKey) async -> [Range<Int64>] {
         AudioCacheStore.merge(await store.spans(of: key))
     }
@@ -666,10 +695,12 @@ public struct AudioCachePrefetchItem: Sendable {
     /// The entry playback will open this track under. Must be the same key playback uses, or every
     /// byte lands in an entry nothing reads.
     public var key: AudioCacheKey
-    /// Where its bytes come from, or nil when read-ahead must not write bytes for it (a
-    /// substitution that isn't pinned yet: read-ahead resolving to YouTube on its own would write
-    /// Opus into the entry a higher-ranked source is about to fill).
+    /// A known byte source. A deferred lookup can instead pin a source or skip the byte pass.
     public var source: (any AudioRangeDataSource)?
+    public typealias SourceLookup = @Sendable () async throws -> (any AudioRangeDataSource)?
+    let resolveSource: SourceLookup?
+    var fetchesBytes: Bool { source != nil || resolveSource != nil }
+
     /// The cheap half: resolve the stream URL into the resolver's own cache without fetching bytes.
     public var warmUp: (@Sendable () async throws -> Void)?
     /// Waited for between the track's opening and the rest of it, or nil to go straight on. On mobile
@@ -678,7 +709,16 @@ public struct AudioCachePrefetchItem: Sendable {
 
     public init(key: AudioCacheKey, source: (any AudioRangeDataSource)?, warmUp: (@Sendable () async throws -> Void)? = nil) {
         self.key = key
+        self.resolveSource = nil
         self.source = source
+        self.warmUp = warmUp
+    }
+
+    /// Resolve outside the cache. A speculative miss must never complete a player's metadata task.
+    public init(key: AudioCacheKey, resolveSource: @escaping SourceLookup, warmUp: (@Sendable () async throws -> Void)? = nil) {
+        self.key = key
+        self.resolveSource = resolveSource
+        self.source = nil
         self.warmUp = warmUp
     }
 }

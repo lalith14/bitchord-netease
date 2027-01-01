@@ -32,7 +32,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     public var restingUntil: Date? { client.restingUntil }
     public func forgetTrouble() { client.forgetTrouble() }
     public func hasKeptLink(for trackId: String, tier: StreamRequest.Tier) async -> Bool {
-        await client.hasKeptLink(for: trackId, tier: ModuleSource.tierName(tier))
+        await client.hasKeptLink(for: trackId, tier: ModuleSource.tierName(tier), preferences: sourceConfig.addonPreferences)
     }
 
     /// For the Test button: asks even an add-on that said to leave it alone. Its answer stands: one
@@ -88,13 +88,11 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
 
     // MARK: Health
 
-    /// Whether this addon is there and usable. The manifest answers reachable, well formed and
-    /// searchable at once; ``AddonError/rejected(_:)`` is a rejection, anything else is a bad
-    /// minute. No readable manifest is not no addon: one that answers a search is healthy, and says
-    /// which kind of working it is.
+    /// A public manifest can describe a protected search endpoint even when it
+    /// omits the verification flag. Check both when the user checks a source.
     public func health() async -> SourceHealth {
         if sourceConfig.baseUrl.nonBlank == nil { return .rejected("An addon URL is required") }
-        client.clearAuthRejection()
+        await client.prepareForHealthCheck()
         // The listener is looking at it: ask now, whatever it did for the last songs.
         client.forgetTrouble()
         rowsLock.withLock { loggedAuthSkip = false }
@@ -117,6 +115,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
             rowsLock.withLock {
                 cachedAllowDownloads = manifest.allowDownloads
             }
+            // Only an add-on that asks for it gets the extra search: one costs from a daily limit.
             if manifest.bitchordAuth, case .failure(let probeError) = await client.probeSearch() {
                 if let failure = probeError as? AddonAddress.Failure { return .addressBlocked(failure) }
                 if case AddonError.verificationRequired = probeError { return .verificationRequired }
@@ -149,6 +148,10 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// What the addon calls itself, or nil. The Sources screen stores it as the row's label ("Unified
     /// · Quality First" rather than a hostname). Free after ``health()``: the manifest is cached.
     public func manifestName() async -> String? {
+        await currentManifest()?.displayName.nonBlank
+    }
+
+    func currentManifest() async -> AddonManifest? {
         let result: Result<AddonManifest, Error>
         if let renewal {
             result = await renewal.run(sourceID: configId, environment: environment) { await $0.manifest() }
@@ -159,7 +162,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         rowsLock.withLock {
             cachedAllowDownloads = manifest.allowDownloads
         }
-        return manifest.displayName.nonBlank
+        return manifest
     }
 
     // MARK: Search
@@ -208,7 +211,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         let tracks: [AddonTrack]
         let origin: AddonClient
         switch await call({ client, _ in
-            await client.search(query, tier: tierName, title: target?.title ?? "", artist: target?.artist ?? "")
+            await client.search(query, tier: tierName, preferences: self.sourceConfig.addonPreferences, title: target?.title ?? "", artist: target?.artist ?? "")
                 .map { ($0, client) }
         }) {
         case .success(let found):
@@ -239,7 +242,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         if isAuthBlocked() { return nil }
         let tierName = ModuleSource.tierName(tier)
         let answer: AddonStream
-        switch await call({ client, _ in await client.stream(trackId, tier: tierName) }) {
+        switch await call({ client, _ in await client.stream(trackId, tier: tierName, preferences: self.sourceConfig.addonPreferences) }) {
         case .success(let found):
             answer = found
         case .failure(let failure):
@@ -287,9 +290,11 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         }
         let format = Self.format(of: answer, url: url, tierName: tierName)
         let playsAtmos = environment.deviceCodecs.playsDolbyAtmos
-        let atmosAllowed = playsAtmos ? await environment.dolbyAtmosEnabled() : false
+        let choices = sourceConfig.addonPreferences
+        let stereoOnly = choices?.stereoOnly == true
+        let atmosAllowed = playsAtmos && tierName == AddonClient.tierLossless && !stereoOnly ? await environment.dolbyAtmosEnabled() : false
         if ModuleSource.unplayable(format, atmosAllowed: atmosAllowed) {
-            let why = playsAtmos ? "which is switched off in Settings" : "which this device has no decoder for"
+            let why = playsAtmos ? "which is switched off for this request" : "which this device has no decoder for"
             SourcesLog.w("\(displayName): answered a \(tierName) request with \(format.summary), \(why) — passing")
             return nil
         }
@@ -324,6 +329,16 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         if transport == nil, !spares.isEmpty { stream.spareURLs = Array(spares) }
         // A stream response describes the actual rendition and supersedes its search row.
         stream.isrc = ResolvedStream.recordingCode(answer.isrc ?? row?.isrc)
+        stream.requestedAddonQuality = answer.requestedQuality
+        stream.requestedAddonAtmos = answer.requestedAtmos
+        if let quality = answer.requestedQuality {
+            let requestedMix = choices?.qualities.contains { $0.value == quality && $0.isImmersive } == true
+            let requestedMode = answer.requestedAtmos.map { !AddonSetting.Option(value: $0).isOff } ?? false
+            stream.addonAtmosRequested = requestedMix || requestedMode
+            if stream.isAddonAtmosFallback {
+                SourcesLog.d("\(displayName): Atmos requested, provider returned \(stream.format.summary)")
+            }
+        }
         return stream
     }
 

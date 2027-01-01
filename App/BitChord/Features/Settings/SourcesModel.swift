@@ -179,6 +179,8 @@ final class AddonEditorModel {
     var renewURL = false { didSet { if renewURL != oldValue { resetDraft() } } }
     var renewalLink = "" { didSet { if renewalLink != oldValue { resetDraft() } } }
     private var draft: AddonRenewal?
+    var choices = AddonPreferences()
+    private var testedAddress: String?
 
     private func resetDraft() {
         status = nil
@@ -193,6 +195,8 @@ final class AddonEditorModel {
         original = config
         isNew = registry.config(config.id) == nil
         url = config.baseUrl
+        choices = config.addonPreferences ?? AddonPreferences()
+        testedAddress = config.baseUrl
         renewURL = config.renewalID != nil
         if renewURL {
             do { renewalLink = try AddonRenewal.savedLink(for: config) }
@@ -201,6 +205,26 @@ final class AddonEditorModel {
                 status = L10n.tr("addon_renewal_missing")
             }
         }
+    }
+
+    var quality: String? {
+        get { choices.quality }
+        set {
+            choices.quality = newValue
+            if choices.immersiveQuality && choices.stereoOnly { choices.atmos = nil }
+        }
+    }
+
+    var atmos: String? {
+        get { choices.atmos }
+        set {
+            choices.atmos = newValue
+            if choices.immersiveQuality && choices.stereoOnly { choices.quality = nil }
+        }
+    }
+
+    var showsChoices: Bool {
+        testedAddress == address && (!choices.qualities.isEmpty || !choices.atmosModes.isEmpty)
     }
 
     var title: String { isNew ? L10n.addAddon : original.displayName }
@@ -234,7 +258,7 @@ final class AddonEditorModel {
         status = nil
         defer { busy = false }
         let editing = isNew ? nil : original
-        let found: SourceConfig
+        var found: SourceConfig
         let renewalHealth: SourceHealth?
         do {
             if renewURL {
@@ -275,6 +299,19 @@ final class AddonEditorModel {
         case .addressBlocked(let failure):
             status = failure.settingsMessage
             return false
+        }
+        if found.kind == .addon, !Task.isCancelled {
+            var fresh = found.addonPreferences ?? AddonPreferences()
+            if testedAddress == address {
+                fresh.quality = fresh.qualities.first { $0.value == choices.quality }?.value
+                fresh.atmos = fresh.atmosModes.first { $0.value == choices.atmos }?.value
+            } else {
+                fresh.quality = nil
+                fresh.atmos = nil
+            }
+            choices = fresh
+            testedAddress = address
+            if found.addonPreferences != nil { found.addonPreferences = fresh }
         }
         guard save, !Task.isCancelled else { return false }
         if renewURL || original.renewalID != nil {

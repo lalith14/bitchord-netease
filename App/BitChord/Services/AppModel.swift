@@ -79,6 +79,7 @@ final class AppModel {
     /// Whether the app is on screen (ui/ForegroundState.kt): work that only feeds the screen
     /// (position polling, canvas video) stops while it isn't.
     private(set) var isInForeground = true
+    @ObservationIgnored private let playbackDiagnostics = PlaybackDiagnostics()
     /// Bumped after the in-app language changes (LanguageBundle.override), so the whole tree is
     /// rebuilt with the new strings and layout direction without a relaunch.
     var languageRevision = 0
@@ -425,6 +426,8 @@ final class AppModel {
     @ObservationIgnored private var addonRestTask: Task<Void, Never>?
     @ObservationIgnored private let artworkWarmer = PlayerArtworkWarmer()
     @ObservationIgnored private var hasActiveWidgetSession = false
+    @ObservationIgnored private var playbackStartupTask: UIBackgroundTaskIdentifier = .invalid
+    @ObservationIgnored private var playbackStartupObserver: ChangeTracker?
     @ObservationIgnored private var sceneDisconnectObserver: NSObjectProtocol?
     @ObservationIgnored private var appTerminateObserver: NSObjectProtocol?
 
@@ -722,7 +725,10 @@ final class AppModel {
     func start() {
         guard !started else { return }
         started = true
-        if UIApplication.shared.applicationState == .background { isInForeground = false }
+        if UIApplication.shared.applicationState == .background {
+            isInForeground = false
+            observeBackgroundStartup()
+        }
         introduceCoverColorTheme()
         // YouTube's recommendations: the country and language picked in Settings, from the first
         // request on, and again whenever either changes (Home reloads on a pull).
@@ -764,8 +770,10 @@ final class AppModel {
         }
         if let audioCache { _ = audioCache.followLimit(of: settings) }
         // The settings switch: off deletes the log file, on starts a fresh one.
-        trackers.append(ChangeTracker.track({ [settings] in settings.keepDiagnosticLog }, initial: false) { on in
+        trackers.append(ChangeTracker.track({ [settings] in settings.keepDiagnosticLog }, initial: false) { [weak self] on in
             DiagnosticLog.shared.setEnabled(on, header: DiagnosticLog.launchHeader())
+            guard let self else { return }
+            self.playbackDiagnostics.configure(self, active: UIApplication.shared.applicationState == .active)
         })
         smoothness.context = { [weak player, weak router, settings] in
             guard let player, let router else { return "" }
@@ -840,6 +848,7 @@ final class AppModel {
         trackers.append(ChangeTracker.track({ [settings] in ReplayText.genresAvailable(settings: settings) }) { facts.genresEnabled = $0 })
         // Lyrics load when the track changes, whether or not the player is open.
         currentLyrics.follow(player: player, settings: settings)
+        playbackDiagnostics.configure(self, active: UIApplication.shared.applicationState == .active)
         // And the lock screen's animated cover is resolved on the same trigger, for the
         // `MPMediaItemAnimatedArtwork` the engine publishes.
         currentCanvas.follow(app: self)
@@ -1107,13 +1116,48 @@ final class AppModel {
         }
     }
 
+    // A remote Play or skip may arrive long after lock. Keep observing until foreground,
+    // including across pauses and item changes. A run of rapid skips shares one task.
+    private func observeBackgroundStartup() {
+        guard playbackStartupObserver == nil else { return }
+        playbackStartupObserver = ChangeTracker.track({ [engine] in
+            engine.playWhenReady && engine.isBuffering && !engine.isPlaying && engine.currentItem != nil
+        }) { [weak self] pending in
+            guard let self else { return }
+            if !pending {
+                self.endPlaybackStartup()
+                return
+            }
+            guard self.playbackStartupTask == .invalid else { return }
+            self.playbackStartupTask = UIApplication.shared.beginBackgroundTask(withName: "playback-startup") { [weak self] in
+                // Expiry never changes play intent or renews the same pending request.
+                DiagnosticLog.shared.playbackEvent("background playback startup expired")
+                self?.endPlaybackStartup()
+            }
+            DiagnosticLog.shared.playbackEvent("background playback startup protected=\(self.playbackStartupTask != .invalid)")
+        }
+    }
+
+    private func endPlaybackStartup() {
+        guard playbackStartupTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(playbackStartupTask)
+        playbackStartupTask = .invalid
+        DiagnosticLog.shared.playbackEvent("background playback startup ended")
+    }
+
     func scenePhaseChanged(_ phase: ScenePhase) {
         isInForeground = phase == .active
         if phase != .inactive { LastRun.shared.note(isOpen: phase == .active) }
         player.engine.slowsClock = phase == .background
+        DiagnosticLog.shared.playbackEvent("scene=\(phase)")
+        if started { playbackDiagnostics.configure(self, active: isInForeground) }
         if phase == .inactive { streamFacts.flushLoudness() }
         if phase == .active {
             liveActivityController?.appBecameActive()
+            playbackStartupObserver?.cancel()
+            playbackStartupObserver = nil
+            endPlaybackStartup()
+            if #available(iOS 18.0, *) { player.engine.musicHaptics.refresh() }
             offlineSync.catchUpIfDue()
             spotifyAccount.refreshIfNeeded()
             if downloadsInitialized {
@@ -1141,6 +1185,7 @@ final class AppModel {
             // every time the user switches back to the app, even from an unrelated foreground.
         }
         if phase == .background {
+            observeBackgroundStartup()
             // Held open until the list is on disk: the process may be suspended a moment from now.
             keepingTheAppAwake("offline-backup") { [offlineBackup] in await offlineBackup.flush() }
             if downloadsInitialized {

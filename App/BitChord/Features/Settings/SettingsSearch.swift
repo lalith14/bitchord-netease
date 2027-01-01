@@ -290,7 +290,7 @@ enum SettingsCatalog {
                 row(.lyricsBlur, L10n.blurUnfocusedLyrics, "lyrics", "blur"),
                 row(.lyricsCharacterSync, SettingsWords.letterSyncTitle, SettingsWords.letterSyncSubtitle,
                     "lyrics", "word", "letter", "karaoke", "apple music"),
-                row(.lyricsSources, L10n.lyricsSources, "lyrics", "lrclib"),
+                row(.lyricsSources, L10n.lyricsSources, "lyrics", "lrclib", "netease", "网易云音乐"),
             ]
         }
 

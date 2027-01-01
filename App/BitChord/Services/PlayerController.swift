@@ -2,6 +2,7 @@ import AudioCache
 import AudioDSP
 import BitChordCore
 import Foundation
+import Lyrics
 import Observation
 import Playback
 import PlaybackPolicy
@@ -525,6 +526,15 @@ final class PlayerController {
         return removeEntries(IndexSet(indices), message: L10n.tr("queue_cleared"))
     }
 
+    var canStopAndClearQueue: Bool {
+        currentSong != nil && !isInParty && !queue.party.inParty && !controlsLocked
+    }
+
+    func stopAndClearQueue() {
+        guard canStopAndClearQueue, queue.stopAndClearQueue() == .done else { return }
+        notice = nil
+    }
+
     @discardableResult
     func undoQueueEdit() -> QueueEditResult {
         guard let undo = queueUndo else { return .ignored }
@@ -592,6 +602,11 @@ final class PlayerController {
             // Restored or failed before it ever opened: load it now.
             engine.load(sources.item(for: song), startingAt: 0, playWhenReady: true)
             stayAwakeUntilFirstSound()
+            return
+        }
+        // A re-import can restore the file while its failed queue row is still selected.
+        if case .unavailable? = engine.currentItem?.source, let song = currentSong {
+            engine.load(sources.item(for: song), startingAt: engine.position, playWhenReady: true)
             return
         }
         if engine.hasEnded {
@@ -1232,7 +1247,12 @@ final class PlayerController {
         transportGeneration &+= 1
         guard let song = change.song else {
             finishStart(because: "the queue is empty")
-            engine.stop()
+            musicOnlyHold = nil
+            invalidateMusicOnlyLookups()
+            lastReportedPlaying = false
+            awaitingFirstCheckpoint = nil
+            lastCheckpointMs.removeAll()
+            engine.stopAndDiscardQueue()
             currentStream = nil
             heldStreams.removeAll()
             heldStreamOrder.removeAll()
@@ -1446,8 +1466,24 @@ final class PlayerController {
         let pureAudio: Bool
     }
 
+    private struct HapticsOptions: Equatable {
+        let enabled: Bool
+        let allowLookup: Bool
+    }
+
     private func bindSettings() {
         let settings = self.settings
+        if #available(iOS 18.0, *) {
+            trackers.append(ChangeTracker.track({
+                HapticsOptions(enabled: settings.musicHapticsEnabled,
+                               allowLookup: settings.syncedLyrics && settings.lyricsSources.contains(.lrcRed))
+            }) { [weak self] options in
+                self?.engine.musicHaptics.configure(enabled: options.enabled, allowLookup: options.allowLookup) {
+                    title, artist, album, seconds in
+                    await LrcRedProvider().hapticRecording(title: title, artist: artist, album: album, seconds: seconds)
+                }
+            })
+        }
         trackers.append(ChangeTracker.track({ settings.effectiveCrossfadeSeconds }) { [weak self] seconds in
             self?.engine.crossfadeDuration = TimeInterval(seconds)
         })

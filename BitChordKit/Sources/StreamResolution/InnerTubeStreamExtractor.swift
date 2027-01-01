@@ -81,6 +81,9 @@ actor InnerTubeStreamExtractor {
     /// The clients YouTube has served since launch, of those that wear the visitor id.
     private var servedClients: Set<String> = []
     private var identityRefresh: Task<Bool, Never>?
+    /// The same for links only fetched ahead: they never hold back the song being played.
+    private var readAheadFailures: [String: Int] = [:]
+    private var readAheadBenchedUntil: [String: Date] = [:]
     /// Pause only the priority boost. The account remains available for tracks that need it.
     private var musicPriorityPausedUntil: Date = .distantPast
     private var musicMisses = 0
@@ -504,6 +507,8 @@ actor InnerTubeStreamExtractor {
         benchedUntil.removeAll()
         consecutiveProbeFailures.removeAll()
         refusedSince.removeAll()
+        readAheadFailures.removeAll()
+        readAheadBenchedUntil.removeAll()
     }
 
     /// The phone moved between Wi-Fi and mobile: refusals on the old connection say nothing here.
@@ -555,11 +560,25 @@ actor InnerTubeStreamExtractor {
             consecutiveProbeFailures[profileId] = nil
             benchedUntil[profileId] = nil
             refusedSince[profileId] = nil
+            readAheadFailures[profileId] = nil
+            readAheadBenchedUntil[profileId] = nil
             lastServed = now()
             // The account's client wears the account's id: it serving says nothing of the other.
             if profileId != StreamClientProfile.webRemix.id {
                 identityTries = 0
                 servedClients.insert(profileId)
+            }
+            return
+        }
+        // Refused while only fetching ahead: that says nothing yet about the song being played.
+        if StreamRequest.isReadAhead {
+            let failures = (readAheadFailures[profileId] ?? 0) + 1
+            if failures >= Self.benchAfterFailures {
+                TrackLog.d(StreamResolver.logCategory, "YouTube: resting \(profileId) for look-ahead only, after \(failures) refusals")
+                readAheadBenchedUntil[profileId] = now().addingTimeInterval(Self.benchDuration)
+                readAheadFailures[profileId] = 0
+            } else {
+                readAheadFailures[profileId] = failures
             }
             return
         }
@@ -587,10 +606,12 @@ actor InnerTubeStreamExtractor {
     }
 
     func isBenched(_ profileId: String) -> Bool {
-        guard let until = benchedUntil[profileId] else { return false }
-        if now() < until { return true }
-        benchedUntil[profileId] = nil
-        return false
+        let current = now()
+        if let until = benchedUntil[profileId] {
+            if current < until { return true }
+            benchedUntil[profileId] = nil
+        }
+        return StreamRequest.isReadAhead && readAheadBenchedUntil[profileId].map { current < $0 } == true
     }
 
     private func excludedClients(for videoId: String) -> Set<String> {

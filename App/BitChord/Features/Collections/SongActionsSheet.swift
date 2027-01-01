@@ -203,6 +203,7 @@ struct SongActionsSheet: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @State private var pickingArtist = false
     @State private var viewingSongInfo = false
     @State private var loader = SongActionsLoader()
 
@@ -230,9 +231,11 @@ struct SongActionsSheet: View {
     /// share a link for.
     private var isOffline: Bool { song.localUri != nil || LocalPlaylistStore.isDeviceSong(song) }
 
-    private var links: Song? { loader.foundLinks(for: song) ?? model.trackLinks.links(for: song.videoId) }
-    private var albumId: String? { nonEmpty(song.albumId) ?? nonEmpty(links?.albumId) }
-    private var artistId: String? { nonEmpty(song.artistId) ?? nonEmpty(links?.artistId) }
+    private var effectiveSong: Song {
+        loader.resolvedSong(for: song, known: model.trackLinks.links(for: song.videoId))
+    }
+    private var albumId: String? { nonEmpty(effectiveSong.albumId) }
+    private var creditedArtists: [ArtistCredit.Reference] { effectiveSong.openableArtists }
 
     var body: some View {
         let dark = colorScheme == .dark
@@ -242,7 +245,23 @@ struct SongActionsSheet: View {
 
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
-                if viewingSongInfo {
+                if pickingArtist, creditedArtists.count > 1 {
+                    ArtistPickerPanel(
+                        subtitle: nonEmpty(effectiveSong.artist),
+                        artists: creditedArtists,
+                        dividerColor: dividerInk,
+                        onBack: {
+                            withAnimation(.snappy(duration: 0.24)) { pickingArtist = false }
+                        }
+                    ) { artist, portraitURL in
+                        guard let id = artist.browseId else { return }
+                        openPage(.artist(
+                            browseId: id,
+                            seed: SongMenuActions.artistSeed(for: artist, portraitURL: portraitURL)
+                        ))
+                    }
+                    .padding(.vertical, 4)
+                } else if viewingSongInfo {
                     SongInfoPanel(
                         song: song,
                         details: loader.mediaDetails,
@@ -266,6 +285,7 @@ struct SongActionsSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .task(id: song.videoId) {
+            pickingArtist = false
             await store.loadSongMenu(song.videoId)
         }
         .task(id: song.videoId) {
@@ -343,34 +363,31 @@ struct SongActionsSheet: View {
             FrostedMenuRow(
                 symbol: AppSymbol.album,
                 label: L10n.openAlbum,
-                subtitle: nonEmpty(song.albumName),
+                subtitle: nonEmpty(effectiveSong.albumName),
                 identifier: "songActions.openAlbum"
             ) {
                 openPage(.album(
                     browseId: albumId,
-                    seed: BrowseItem(browseId: albumId, title: song.albumName ?? song.title,
-                                     subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, type: .album)
+                    seed: BrowseItem(browseId: albumId, title: effectiveSong.albumName ?? effectiveSong.title,
+                                     subtitle: effectiveSong.artist, thumbnailUrl: effectiveSong.thumbnailUrl, type: .album)
                 ))
             }
         } else if loader.resolvingLinks {
             FrostedMenuLoadingRow(symbol: AppSymbol.album, label: L10n.openAlbum)
         }
-        if let artistId {
-            FrostedMenuRow(
-                symbol: AppSymbol.artist,
-                label: L10n.openArtist,
-                subtitle: nonEmpty(song.artist),
-                identifier: "songActions.openArtist"
-            ) {
-                openPage(.artist(
-                    browseId: artistId,
-                    seed: BrowseItem(browseId: artistId, title: song.nameOfArtist(opening: artistId, links: links), subtitle: L10n.artist,
-                                     thumbnailUrl: nil, type: .artist)
-                ))
+        SongOpenArtistMenuRow(
+            creditedArtists: creditedArtists,
+            resolvingLinks: loader.resolvingLinks,
+            waitingFor: nonEmpty(song.artist),
+            onOpenSingle: { id, _ in
+                // One of a song's several singers, never all of them as the page's title.
+                let only = ArtistCredit.Reference(name: song.nameOfArtist(opening: id, links: effectiveSong), browseId: id)
+                openPage(.artist(browseId: id, seed: SongMenuActions.artistSeed(for: only)))
+            },
+            onOpenChooser: {
+                withAnimation(.snappy(duration: 0.24)) { pickingArtist = true }
             }
-        } else if loader.resolvingLinks {
-            FrostedMenuLoadingRow(symbol: AppSymbol.artist, label: L10n.openArtist)
-        }
+        )
         FrostedMenuRow(
             symbol: "info.circle",
             label: "Song Info & Credits",
@@ -388,12 +405,11 @@ struct SongActionsSheet: View {
         }
     }
 
-    /// "Remove from this playlist": only on a playlist page the account can edit, for a row that
-    /// carries the per-entry id a removal is expressed in, and never from the player.
+    /// Suggested tracks share the same menu. Only actual playlist rows can be removed.
     private var editablePlaylist: UserPlaylist? {
-        guard !fromPlayer, song.setVideoId != nil else { return nil }
+        guard !fromPlayer else { return nil }
         guard let top = model.router.path(for: model.router.selectedTab).last, case .playlist(let browseId, _) = top else { return nil }
-        return store.editablePlaylist(browseId)
+        return store.removablePlaylist(browseId, song: song)
     }
 
     private func close() {
@@ -475,11 +491,29 @@ final class SongActionsLoader {
         }
     }
 
-    /// The links found for `song`; a menu that moved on to another song doesn't open the last one's pages.
-    func foundLinks(for song: Song) -> Song? { links?.videoId == song.videoId ? links : nil }
+    /// Link lookups are temporary. Keep the queue row intact, including all of its linked
+    /// credits, even if the watch page names a different subset for this video.
+    /// `known` is what an earlier lookup of the same song found.
+    func resolvedSong(for song: Song, known: Song? = nil) -> Song {
+        guard let links = links?.videoId == song.videoId ? links : known else { return song }
+        var resolved = song
+        if (song.albumId ?? "").isEmpty {
+            resolved.albumId = links.albumId
+            resolved.albumName = links.albumName ?? song.albumName
+        }
+        let additional = links.openableArtists
+        if !additional.isEmpty {
+            resolved.artists += additional
+        }
+        return resolved
+    }
 
     func resolveLinksIfNeeded(for song: Song, fromPlayer: Bool, isOffline: Bool, store: TrackLinkStore) async {
-        guard fromPlayer, !isOffline, song.albumId == nil || song.artistId == nil else {
+        let missingLinks = song.artists.isEmpty || song.artists.contains {
+            ($0.browseId ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard !isOffline, BestPartStore.isYouTubeVideoID(song.videoId),
+              missingLinks || (fromPlayer && (song.albumId ?? "").isEmpty) else {
             linksSettledFor = song.videoId
             return
         }
@@ -501,7 +535,7 @@ final class SongActionsLoader {
         } catch is CancellationError {
             return
         } catch {
-            songMenuQualityLog.error("Failed resolving links for \(song.videoId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            songMenuQualityLog.error("Failed resolving song links: \(error.localizedDescription, privacy: .private)")
         }
     }
 
@@ -579,6 +613,16 @@ enum SongMenuActions {
         Haptics.shared.play(status == .dislike ? .toggleOff : .toggleOn)
         let next = player.toggleDislike(song)
         Task { await store.ratingChanged(song.videoId, from: status, to: next) }
+    }
+
+    static func artistSeed(for artist: ArtistCredit.Reference, portraitURL: String? = nil) -> BrowseItem {
+        BrowseItem(
+            browseId: artist.browseId ?? "",
+            title: artist.name,
+            subtitle: L10n.artist,
+            thumbnailUrl: portraitURL,
+            type: .artist
+        )
     }
 
     static func copyLog(song: Song, player: PlayerController) {

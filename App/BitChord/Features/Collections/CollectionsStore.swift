@@ -319,6 +319,12 @@ final class CollectionsStore {
     @ObservationIgnored private var ownershipInFlight: Set<String> = []
     @ObservationIgnored private var deletingPlaylists: Set<String> = []
     @ObservationIgnored private var savingOrders: Set<String> = []
+    // A page opened while an edit is in flight can still describe the playlist before that edit.
+    private struct ConfirmedAdd {
+        let song: Song
+        let expires: ContinuousClock.Instant
+    }
+    @ObservationIgnored private var recentAdds: [String: [ConfirmedAdd]] = [:]
     @ObservationIgnored private var pendingPlaylistAdds: [String: Set<String>] = [:]
     @ObservationIgnored private var nativeSuggestionPlaylists: Set<String> = []
     /// Whose `playlists` and `playlistOwned` these are.
@@ -337,6 +343,7 @@ final class CollectionsStore {
         guard listener != playlistsListener else { return }
         playlistsListener = listener
         playlistsGeneration += 1
+        recentAdds.removeAll()
         playlists = []
         playlistsLoading = false
         playlistsLoad = nil
@@ -438,6 +445,7 @@ final class CollectionsStore {
     @discardableResult
     func addToPlaylist(_ playlist: UserPlaylist, songs: [Song]) async -> Bool? {
         guard service.isSignedIn, !songs.isEmpty else { return nil }
+        dropAnotherListenersPlaylists()
         let eligible = Self.remoteSongs(from: songs)
         guard !eligible.isEmpty else {
             collectionsLog.error("Add to playlist \(playlist.browseId, privacy: .public) skipped: no YouTube track IDs")
@@ -462,15 +470,35 @@ final class CollectionsStore {
         }
         do {
             try checkActive()
-            // A partial page proves presence, never absence. A failed continuation leaves
-            // incompletePages set even after the loading indicator disappears.
             let visible = pages[browseId]?.songs.value
             var knownIds = Set((visible ?? []).map(\.videoId))
+            let now = ContinuousClock.now
+            recentAdds = recentAdds.compactMapValues { rows in
+                let current = rows.filter { $0.expires > now }
+                return current.isEmpty ? nil : current
+            }
+            knownIds.formUnion((recentAdds[browseId] ?? []).map { $0.song.videoId })
             if requested.isSubset(of: knownIds) { return true }
             if visible == nil || isPageLoading(browseId) || incompletePages.contains(browseId) {
-                let complete = try await service.allSongs(browseId)
+                if requested.count == 1 {
+                    // YouTube's ordinary add rejects duplicates. Never opt into duplicate inserts.
+                    // A slow or failed read must not prevent the server from deciding a single edit.
+                    let existing = await withDeadline(.milliseconds(500)) { [self] in
+                        do {
+                            return try await self.service.allSongs(browseId)
+                        } catch {
+                            if !Task.isCancelled { collectionsLog.debug("Playlist lookup unavailable before save") }
+                            return nil
+                        }
+                    }
+                    knownIds.formUnion((existing ?? []).map(\.videoId))
+                } else {
+                    // A duplicate can reject an entire batch, so resolve membership before batching.
+                    let complete = try await service.allSongs(browseId)
+                    knownIds.formUnion(complete.map(\.videoId))
+                }
                 try checkActive()
-                knownIds.formUnion(complete.map(\.videoId))
+                knownIds.formUnion((pages[browseId]?.songs.value ?? []).map(\.videoId))
             }
             let fresh = eligible.filter { !knownIds.contains($0.videoId) }
             if fresh.isEmpty { return true }
@@ -481,7 +509,14 @@ final class CollectionsStore {
                 try checkActive()
                 // Keep confirmed batches visible so a retry skips them if a later batch fails.
                 libraryStale = true
-                for song in chunk { appendToOpenPlaylist(browseId, song: song, setVideoId: result[song.videoId]) }
+                for var song in chunk {
+                    song.setVideoId = result[song.videoId]
+                    song.queueEntryId = nil
+                    recentAdds[browseId, default: []].append(
+                        ConfirmedAdd(song: song, expires: .now + .seconds(30))
+                    )
+                    appendToOpenPlaylist(browseId, song: song, setVideoId: song.setVideoId)
+                }
             }
             onPlaylistChanged(browseId, playlist.title, playlist.thumbnailUrl)
             return false
@@ -729,19 +764,38 @@ final class CollectionsStore {
     }
     @ObservationIgnored private var pendingPlaylistRemovals: Set<PlaylistRemoval> = []
 
+    func removablePlaylist(_ browseId: String, song: Song) -> UserPlaylist? {
+        guard service.isSignedIn, !song.videoId.isEmpty, let playlist = editablePlaylist(browseId),
+              pages[browseId]?.songs.value?.contains(where: {
+                  $0.videoId == song.videoId && $0.setVideoId == song.setVideoId
+              }) == true else { return nil }
+        return playlist
+    }
+
     /// Keep the selected occurrence visible until YouTube Music confirms its removal.
     func removeFromPlaylist(_ browseId: String, song: Song) async {
-        guard service.isSignedIn, let listener = service.listenerKey,
-              let playlist = editablePlaylist(browseId),
-              let setVideoId = song.setVideoId, !setVideoId.isEmpty, !song.videoId.isEmpty else {
+        guard let listener = service.listenerKey, let playlist = removablePlaylist(browseId, song: song) else {
             notify(L10n.tr("remove_from_playlist_failed"), AppSymbol.error)
             return
         }
-        let entry = PlaylistEntryRef(setVideoId: setVideoId, videoId: song.videoId)
+        var entry = PlaylistEntryRef(setVideoId: song.setVideoId ?? "", videoId: song.videoId)
+        let pageVersion = pageGeneration[browseId]
         let removal = PlaylistRemoval(browseId: browseId, entry: entry, generation: playlistsGeneration)
         guard pendingPlaylistRemovals.insert(removal).inserted else { return }
         defer { pendingPlaylistRemovals.remove(removal) }
         do {
+            // A successful add may omit its entry ID. Only the full, occurrence-preserving
+            // listing can prove that a video identifies exactly one entry.
+            if entry.setVideoId.isEmpty {
+                let entries = try await playlistEntries(browseId)
+                guard pageVersion == pageGeneration[browseId], listener == service.listenerKey,
+                      removal.generation == playlistsGeneration, removablePlaylist(browseId, song: song) != nil else { return }
+                let matches = entries.filter { $0.videoId == song.videoId }
+                guard matches.count == 1, let id = matches.first?.setVideoId, !id.isEmpty else {
+                    throw InnerTubeError.missingData("No unique playlist entry")
+                }
+                entry.setVideoId = id
+            }
             try await service.removeFromPlaylist(playlistId: playlist.playlistId, entries: [entry])
         } catch {
             guard removal.generation == playlistsGeneration, listener == service.listenerKey else { return }
@@ -751,9 +805,16 @@ final class CollectionsStore {
         }
         guard removal.generation == playlistsGeneration, listener == service.listenerKey else { return }
         libraryStale = true
+        recentAdds[browseId]?.removeAll { $0.song.videoId == entry.videoId }
+        // Only the original page can still contain the placeholder from a just-confirmed add.
+        let displayedID = pageVersion == pageGeneration[browseId] ? song.setVideoId : entry.setVideoId
         updatePage(browseId) { page in
-            guard let songs = page.songs.value else { return }
-            page.songs = .success(songs.filter { $0.setVideoId != entry.setVideoId || $0.videoId != entry.videoId })
+            guard var songs = page.songs.value, let index = songs.firstIndex(where: {
+                $0.videoId == entry.videoId && $0.setVideoId == displayedID
+            }) else { return }
+            songs.remove(at: index)
+            // A continuation can still append rows to an empty first page.
+            page.songs = songs.isEmpty && !incompletePages.contains(browseId) ? .error(L10n.noTracksHere) : .success(songs)
         }
     }
 
@@ -932,6 +993,7 @@ final class CollectionsStore {
         guard generation == playlistsGeneration, listener == service.listenerKey else { return }
         playlists.removeAll { $0.playlistId == playlist.playlistId }
         editPlaylistShelf { items in items.filter { $0.browseId != browseId } }
+        recentAdds[browseId] = nil
         // Ignore any page or continuation response still in flight when the deletion succeeded.
         pageGeneration[browseId, default: 0] += 1
         loadingPages.remove(browseId)
@@ -1003,14 +1065,22 @@ final class CollectionsStore {
 
     /// Opens a page: drawn at once from what the card or row knew, then filled in (MainViewModel's
     /// `openDetail`), and a long track list followed to its end behind the reader (`fillIn`).
-    func openPage(_ browseId: String, seed: BrowseItem?, type fallback: BrowseType) async {
+    func openPage(_ browseId: String, seed: BrowseItem?, type fallback: BrowseType, refreshing: Bool = false) async {
+        if refreshing {
+            guard !isPageLoading(browseId), pendingPlaylistAdds[browseId] == nil,
+                  !pendingPlaylistRemovals.contains(where: { $0.browseId == browseId }),
+                  !savingOrders.contains(browseId) else { return }
+            // A deliberate pull to refresh asks for current server state, including external removals.
+            recentAdds[browseId] = nil
+        }
         spotifyFetchTasks.removeValue(forKey: browseId)?.cancel()
         spotifyMatchTasks[browseId]?.cancel()
         spotifyMatchTasks[browseId] = nil
         let type = BrowseType.of(browseId: browseId, fallback: seed?.type ?? fallback)
         let generation = (pageGeneration[browseId] ?? 0) + 1
         pageGeneration[browseId] = generation
-        let wasIncomplete = incompletePages.remove(browseId) != nil
+        let wasIncomplete = incompletePages.contains(browseId)
+        if !refreshing { incompletePages.remove(browseId) }
         loadingPages.insert(browseId)
         defer {
             if pageGeneration[browseId] == generation {
@@ -1022,6 +1092,7 @@ final class CollectionsStore {
         let thumbnail = seed?.thumbnailUrl ?? pages[browseId]?.thumbnailUrl
         // An artist seen before stays on screen as they were while the page is asked for again.
         let kept = type == .artist && pages[browseId]?.songs.value?.isEmpty == false
+        let previous = refreshing ? pages[browseId] : nil
         if kept {
             if wasIncomplete { incompletePages.insert(browseId) }
         } else {
@@ -1032,7 +1103,7 @@ final class CollectionsStore {
         var loaded = DetailPage(browseId: browseId, title: title, subtitle: subtitle, thumbnailUrl: thumbnail, songs: .loading, type: type)
         let listener = service.listenerKey
         var nativeSuggestions: [Song] = []
-        nativeSuggestionPlaylists.remove(browseId)
+        if !refreshing { nativeSuggestionPlaylists.remove(browseId) }
         var more: String?
         if let local = service.localPlaylist(browseId) {
             if loaded.title.isEmpty { loaded.title = local.title }
@@ -1110,14 +1181,32 @@ final class CollectionsStore {
                             + (more == nil ? "" : ", more to follow"), about: nil)
                     }
                 }
-            } catch is CancellationError {
-                return
             } catch {
+                guard pageGeneration[browseId] == generation, listener == service.listenerKey else { return }
+                if let previous {
+                    pages[browseId] = previous
+                    guard !(error is CancellationError) else { return }
+                    collectionsLog.error("Playlist refresh failed: \(error.localizedDescription, privacy: .private)")
+                    notify(L10n.couldntLoadTracks, AppSymbol.error)
+                    return
+                }
+                guard !(error is CancellationError) else { return }
                 loaded.songs = .error(error.localizedDescription)
             }
         }
         guard pageGeneration[browseId] == generation else { return }
+        if refreshing {
+            incompletePages.remove(browseId)
+            nativeSuggestionPlaylists.remove(browseId)
+        }
         pages[browseId] = loaded
+        if type == .playlist, let confirmed = recentAdds[browseId],
+           listener == playlistsListener, listener == service.listenerKey,
+           service.localPlaylist(browseId) == nil, service.downloadedPlaylistSongs(browseId) == nil {
+            for row in confirmed where row.expires > .now {
+                appendToOpenPlaylist(browseId, song: row.song, setVideoId: row.song.setVideoId)
+            }
+        }
         if let more {
             incompletePages.insert(browseId)
             let suggestions = await fillIn(browseId, token: more, generation: generation)
@@ -1166,24 +1255,37 @@ final class CollectionsStore {
                 guard !current.isEmpty, seen.insert(current).inserted else {
                     throw InnerTubeError.missingData(L10n.couldntLoadTracks)
                 }
-                let fetched = try await service.moreSongs(current)
+                let owned = playlistOwned[browseId] == true
+                let fetched = owned ? try await service.morePlaylistEntries(current) : try await service.moreSongs(current)
                 guard pageGeneration[browseId] == generation, listener == service.listenerKey, let page = pages[browseId],
                       let existing = page.songs.value else { return nil }
-                var known = Set(existing.map(\.videoId))
+                // Replace a just-added placeholder with the real entry from the continuation.
+                // Later occurrences with their own entry IDs must remain independently removable.
+                var kept = existing
+                if owned, let confirmed = recentAdds[browseId], listener == playlistsListener {
+                    let returned = Set(fetched.songs.map(\.videoId))
+                    let provisional = Set(confirmed.compactMap { row in
+                        row.song.setVideoId == nil && row.expires > .now ? row.song.videoId : nil
+                    })
+                    kept.removeAll {
+                        $0.setVideoId == nil && provisional.contains($0.videoId) && returned.contains($0.videoId)
+                    }
+                }
+                var known = Set(kept.map { owned ? $0.id : $0.videoId })
                 // A show's later pages carry no heading to name the show by.
-                let added = fetched.songs.filter { known.insert($0.videoId).inserted }.map { song in
+                let added = fetched.songs.filter { known.insert(owned ? $0.id : $0.videoId).inserted }.map { song in
                     guard song.isPodcast, song.artist.isEmpty else { return song }
                     var named = song
                     named.artist = page.title
                     return named
                 }.withArtwork(page.thumbnailUrl)
                 suggestions += fetched.suggested
-                if !added.isEmpty {
-                    updatePage(browseId) { $0.songs = .success(existing + added) }
+                if !added.isEmpty || kept.count != existing.count {
+                    updatePage(browseId) { $0.songs = .success(kept + added) }
                     // The list grows under the listener while it is open: the suspect for the scroll that
                     // jumps back ("Playlist" log lines beside "list jumped" ones show if it is).
                     TrackLog.i("Playlist", "'\(page.title)': \(added.count) more songs arrived while the page is open "
-                        + "(now \(existing.count + added.count))", about: nil)
+                        + "(now \(kept.count + added.count))", about: nil)
                 }
                 next = fetched.continuation
             }

@@ -65,7 +65,7 @@ public struct LyricsPreferences: Hashable, Sendable, Codable {
 
     public init(
         syncedLyricsEnabled: Bool = true,
-        enabledSources: Set<LyricsSource> = Set(LyricsSource.allCases),
+        enabledSources: Set<LyricsSource> = LyricsSource.defaultEnabled,
         sourceOrder: [LyricsSource] = LyricsSource.allCases,
         prioritizeSyllableSync: Bool = false,
         offsetMs: Int = 0,
@@ -85,11 +85,11 @@ public struct LyricsPreferences: Hashable, Sendable, Codable {
     /// The sources a lookup may contact: none when synced lyrics are off.
     public var activeSources: Set<LyricsSource> { syncedLyricsEnabled ? enabledSources : [] }
 
-    /// "Start over on *which* lyrics" (`resetLyricsSourceSettings`): every source on, in the
+    /// "Start over on *which* lyrics" (`resetLyricsSourceSettings`): default sources on, in the
     /// default order, syllable priority off. Synced lyrics themselves are left alone.
     public func resettingSources() -> LyricsPreferences {
         var copy = self
-        copy.enabledSources = Set(LyricsSource.allCases)
+        copy.enabledSources = LyricsSource.defaultEnabled
         copy.sourceOrder = LyricsSource.allCases
         copy.prioritizeSyllableSync = false
         return copy
@@ -101,6 +101,8 @@ public struct LyricsResult: Hashable, Sendable {
     public var source: LyricsSource
     public var lines: [LyricLine]
 
+    /// A validated provider match. Only the winning answer can seed future searches.
+    var recordingCode: String?
     public var spicyCredit: SpicyLyricsCredit?
 
     public init(source: LyricsSource, lines: [LyricLine], spicyCredit: SpicyLyricsCredit? = nil) {
@@ -112,15 +114,22 @@ public struct LyricsResult: Hashable, Sendable {
     /// Whether any line carries word timings.
     public var isWordSynced: Bool { lines.contains(where: \.isWordSynced) }
     /// Whether the lines are stamped at all, rather than plain text to scroll by hand.
-    public var isTimed: Bool { lines.contains { $0.timeMs > 0 } }
+    public var isTimed: Bool { lines.contains { $0.timeMs > 0 || $0.isWordSynced } }
+}
+
+/// Retryable lookup outcomes. Never carry a URL, query or response into the UI.
+public enum LyricsProviderFailure: String, Error, Sendable, Hashable {
+    case secureConnection, connection, timedOut, serviceUnavailable, rateLimited
+    case invalidResponse, missingMetadata, noMatch, noTiming
 }
 
 /// One row of the per-track provider picker.
-public enum LyricsProviderState: String, Hashable, Sendable {
+public enum LyricsProviderState: Hashable, Sendable {
     case notFetched
     case fetching
     case found
     case notFound
+    case failed(LyricsProviderFailure)
 }
 
 /// What a lookup reports about each provider as it goes (Android's `onSourceStarted`,
@@ -130,13 +139,14 @@ public enum LyricsProviderEvent: Hashable, Sendable {
     case started(LyricsSource)
     /// A completed attempt. A nil result is a genuine miss.
     case finished(LyricsSource, LyricsResult?)
+    case failed(LyricsSource, LyricsProviderFailure)
     /// A race loser that was cancelled mid-flight — deliberately not reported as a miss, so
     /// the picker can turn it back into "not fetched".
     case cancelled(LyricsSource)
 
     public var source: LyricsSource {
         switch self {
-        case .started(let source), .finished(let source, _), .cancelled(let source): source
+        case .started(let source), .finished(let source, _), .failed(let source, _), .cancelled(let source): source
         }
     }
 }

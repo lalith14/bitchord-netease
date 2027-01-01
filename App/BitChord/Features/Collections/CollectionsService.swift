@@ -54,6 +54,7 @@ protocol CollectionsService: AnyObject {
 
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage
     func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage
+    func morePlaylistEntries(_ token: String) async throws -> YTMusicRepository.SongPage
     func artistPage(_ browseId: String) async throws -> ArtistPage
     /// The page as its first answer has it, to show at once.
     func artistLanding(_ browseId: String) async throws -> ArtistPage
@@ -125,6 +126,10 @@ protocol CollectionsService: AnyObject {
 }
 
 extension CollectionsService {
+    func morePlaylistEntries(_ token: String) async throws -> YTMusicRepository.SongPage {
+        try await moreSongs(token)
+    }
+
     var playlistReorderer: (any PlaylistReordering)? { nil }
     func retryDownload(_ videoId: String) -> Bool { false }
 
@@ -205,7 +210,12 @@ final class LiveCollectionsService: CollectionsService {
     func history() async throws -> [Song] { try await repository.history() }
     var historyEditor: (any HistoryEditing)? { repository }
     var playlistEditor: (any PlaylistEditing)? { repository }
-    func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage { try await repository.browseSongs(browseId: browseId) }
+    func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage {
+        try await repository.browseSongs(browseId: browseId, preservingEntries: true)
+    }
+    func morePlaylistEntries(_ token: String) async throws -> YTMusicRepository.SongPage {
+        try await repository.moreSongs(token: token, preservingEntries: true)
+    }
     func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage { try await repository.moreSongs(token: token) }
     func artistPage(_ browseId: String) async throws -> ArtistPage { try await repository.artistPage(browseId: browseId) }
     func artistLanding(_ browseId: String) async throws -> ArtistPage { try await repository.artistLanding(browseId: browseId) }
