@@ -202,6 +202,8 @@ final class PlayerController {
     /// its position onto the new item, so on a preloaded advance it carries the track before's end.
     @ObservationIgnored private var awaitingFirstCheckpoint: String?
     @ObservationIgnored private var lastReportedPlaying = false
+    /// Where the song was when ``stopPlaybackForIdle()`` emptied the engine, and which queue row it was.
+    @ObservationIgnored private var stoppedAt: (entry: String?, seconds: TimeInterval)?
     @ObservationIgnored private var startTask: UIBackgroundTaskIdentifier = .invalid
     @ObservationIgnored private var startTimeout: Task<Void, Never>?
     @ObservationIgnored private var reopenCount = 0
@@ -288,7 +290,7 @@ final class PlayerController {
     var isBuffering: Bool { engine.isBuffering }
     /// Seconds into the current track. Read it only where a scrubber is drawn: it changes four
     /// times a second.
-    var position: TimeInterval { engine.position }
+    var position: TimeInterval { engine.currentItem == nil ? placeKept ?? engine.position : engine.position }
     /// The decoder's length once known, else the catalogue's; 0 when unknown.
     var duration: TimeInterval {
         if engine.duration > 0 { return engine.duration }
@@ -600,7 +602,14 @@ final class PlayerController {
         if notice?.isPlaybackFailure == true { notice = nil }
         if engine.currentItem == nil, let song = currentSong {
             // Restored or failed before it ever opened: load it now.
-            engine.load(sources.item(for: song), startingAt: 0, playWhenReady: true)
+            // Or stopped with its window, when iOS took that back: on from where it was.
+            let start = placeKept ?? 0
+            if start > 0 {
+                TrackLog.i("Player", "playing on from \(String(format: "%.1f", start)) s, where it was when the app's window closed",
+                           about: song.videoId)
+            }
+            stoppedAt = nil
+            engine.load(sources.item(for: song), startingAt: start, playWhenReady: true)
             stayAwakeUntilFirstSound()
             return
         }
@@ -668,6 +677,7 @@ final class PlayerController {
             return
         }
         engine.seek(to: seconds)
+        if engine.currentItem == nil, stoppedAt != nil { stoppedAt = (currentSong?.queueEntryId, max(seconds, 0)) }
         // Here rather than in the checkpoint handler, which drops zeros: a seek to the start is real. The engine's
         // position is the clamped target.
         if let song = currentSong {
@@ -1192,6 +1202,12 @@ final class PlayerController {
     /// Writes the restart snapshot now. Call when the app leaves the foreground: iOS can kill a
     /// suspended app with an asynchronous write still queued.
     func flushPersistence() {
+        // With nothing in the player its position is 0, not the song's. Closing the app asks for this
+        // twice, the second time after the player was emptied, and every song then began from 0:00.
+        guard engine.currentItem != nil else {
+            queue.flushPersistence()
+            return
+        }
         // Read off the player: behind the app the stored position can be a second old.
         queue.flushPersistence(positionMs: Int64(engine.livePosition * 1_000), isPlaying: engine.isPlaying)
     }
@@ -1202,6 +1218,12 @@ final class PlayerController {
         musicOnlyHold = nil
         transportGeneration &+= 1
         flushPersistence()
+        if engine.currentItem != nil, let song = currentSong {
+            // A song that had finished begins again.
+            let place = engine.hasEnded ? 0 : engine.position
+            stoppedAt = (song.queueEntryId, place)
+            TrackLog.i("Player", "closing: '\(song.title)' kept at \(String(format: "%.1f", place)) s for next time", about: song.videoId)
+        }
         if let song = lastStartedSong ?? currentSong {
             qualityUpgrades?.forget(song)
         }
@@ -1212,6 +1234,12 @@ final class PlayerController {
         heldStreamOrder.removeAll()
         engine.stop()
         observers.values.forEach { $0.playbackDidStop() }
+    }
+
+    /// The place kept for the current song while the engine is empty, or nil.
+    private var placeKept: TimeInterval? {
+        guard let stoppedAt, let song = currentSong, song.queueEntryId == stoppedAt.entry else { return nil }
+        return stoppedAt.seconds
     }
 
     func addObserver(_ observer: PlaybackEventObserver) {
