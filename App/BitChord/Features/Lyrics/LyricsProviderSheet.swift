@@ -68,7 +68,7 @@ struct LyricsProviderSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(L10n.chooseLyricsProvider)
-                .font(.system(size: titleSize, weight: .bold))
+                .font(.app(size: titleSize, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)

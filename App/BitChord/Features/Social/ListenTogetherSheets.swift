@@ -60,7 +60,7 @@ struct PartyFace: View {
                 ArtworkImage(url: URL(string: url), cornerRadius: size / 2, placeholderSymbol: "person.fill")
             } else if let name, !name.isEmpty {
                 Text(PartyText.initial(name))
-                    .font(.system(size: size * 0.4, weight: .semibold))
+                    .font(.app(size: size * 0.4, weight: .semibold))
                     .foregroundStyle(.secondary)
             } else {
                 Image(systemName: "person.fill")

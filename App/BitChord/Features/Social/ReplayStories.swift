@@ -397,7 +397,7 @@ private struct ReplayStoryCard: View {
                 cover(lead, size: 116, circular: circular, pixels: ArtworkSize.header, elevated: true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(lead.title)
-                        .font(.system(size: 26, weight: .heavy))
+                        .font(.app(size: 26, weight: .heavy))
                         .lineLimit(3)
                         .minimumScaleFactor(0.8)
                     if let subtitle = lead.subtitle {
@@ -441,7 +441,7 @@ private struct ReplayStoryCard: View {
             ReplayHeadline(runs: headline)
             Spacer(minLength: 8)
             Text(lead.title)
-                .font(.system(size: 60, weight: .heavy))
+                .font(.app(size: 60, weight: .heavy))
                 .lineLimit(2)
                 .minimumScaleFactor(0.5)
             Text(ReplayText.listening(lead.ms))
@@ -525,7 +525,7 @@ struct ReplayHeadline: View {
     var body: some View {
         runs.reduce(Text(verbatim: "")) { text, run in
             text + Text(verbatim: run.text)
-                .font(.system(size: 30, weight: run.bold ? .heavy : .semibold))
+                .font(.app(size: 30, weight: run.bold ? .heavy : .semibold))
                 .foregroundColor(run.bold ? .white : .white.opacity(0.62))
         }
         .lineSpacing(3)

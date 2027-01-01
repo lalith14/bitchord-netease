@@ -1050,7 +1050,7 @@ private struct LyricSectionHeader: View {
     var body: some View {
         let title = text.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).trimmingCharacters(in: .whitespaces)
         Text(title.uppercased())
-            .font(.system(size: 11.5, weight: .bold))
+            .font(.app(size: 11.5, weight: .bold))
             .tracking(1.3)
             .foregroundStyle(.white.opacity(0.9))
             .padding(.horizontal, 11)

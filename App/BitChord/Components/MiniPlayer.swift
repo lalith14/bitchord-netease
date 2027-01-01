@@ -82,7 +82,7 @@ struct MiniPlayer: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(song.title)
-                        .font(AppTheme.Typeface.styled(.system(size: isInline ? 13 : (inSystemAccessory ? 14 : 16)), .semibold))
+                        .font(AppTheme.Typeface.styled(.app(size: isInline ? 13 : (inSystemAccessory ? 14 : 16)), .semibold))
                         .lineLimit(1)
                         .accessibilityIdentifier("miniPlayer.title")
                     if song.isExplicit == true {
@@ -93,7 +93,7 @@ struct MiniPlayer: View {
                     MiniPlayerQuality(isInline: isInline)
                         .layoutPriority(1)
                     Text(song.artist)
-                        .font(isInline ? .system(size: 12) : (inSystemAccessory ? .system(size: 12.5) : AppTheme.Typeface.bodySmall))
+                        .font(isInline ? .app(size: 12) : (inSystemAccessory ? .app(size: 12.5) : AppTheme.Typeface.bodySmall))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .accessibilityIdentifier("miniPlayer.artist")

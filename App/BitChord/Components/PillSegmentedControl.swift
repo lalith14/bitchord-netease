@@ -67,8 +67,8 @@ struct PillSegmentedControl<Value: Hashable>: View {
 
     private var shouldScroll: Bool {
         guard options.count > 1, containerWidth > 0 else { return false }
-        let font = UIFont.systemFont(
-            ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize,
+        let font = AppFontFace.uiFont(
+            size: UIFont.preferredFont(forTextStyle: .subheadline).pointSize,
             weight: .semibold
         )
         let maxSegmentWidth = options

@@ -40,7 +40,7 @@ struct LyricTypeface: Hashable {
         return LyricTypeface(size: (size * factor).rounded(), lineHeight: (lineHeight * factor).rounded(), weight: weight)
     }
 
-    var font: UIFont { UIFont.systemFont(ofSize: size, weight: weight) }
+    var font: UIFont { AppFontFace.uiFont(size: size, weight: weight) }
 }
 
 /// A lyric line laid out at one width.

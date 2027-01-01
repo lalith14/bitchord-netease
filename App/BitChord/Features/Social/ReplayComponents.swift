@@ -102,7 +102,7 @@ struct ReplayWalletCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 Text(L10n.yourListeningExperience.uppercased(with: ReplayText.locale))
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.app(size: 11, weight: .bold))
                     .tracking(1.4)
                     .foregroundStyle(.white.opacity(0.72))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,13 +111,13 @@ struct ReplayWalletCard: View {
             }
             Spacer(minLength: 0)
             Text(card.value)
-                .font(.system(size: 27, weight: .heavy))
+                .font(.app(size: 27, weight: .heavy))
                 .foregroundStyle(ReplayInk.polished)
                 .shadow(color: .black.opacity(0.6), radius: 2, y: 1.2)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
             Text(card.label.uppercased(with: ReplayText.locale))
-                .font(.system(size: 11, weight: .bold))
+                .font(.app(size: 11, weight: .bold))
                 .tracking(1.8)
                 .foregroundStyle(.white.opacity(0.65))
             Spacer(minLength: 0).frame(maxHeight: .infinity).layoutPriority(-1)
@@ -126,7 +126,7 @@ struct ReplayWalletCard: View {
                     ReplayEmbossed(text: (holder.isEmpty ? L10n.defaultReplayHolder : holder).uppercased(with: ReplayText.locale), size: 13)
                     if let detail = card.detail {
                         Text(detail)
-                            .font(.system(size: 11))
+                            .font(.app(size: 11))
                             .foregroundStyle(.white.opacity(0.6))
                             .lineLimit(1)
                     }
@@ -135,7 +135,7 @@ struct ReplayWalletCard: View {
                 if let memberSince {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(L10n.memberSince.uppercased(with: ReplayText.locale))
-                            .font(.system(size: 7, weight: .semibold))
+                            .font(.app(size: 7, weight: .semibold))
                             .tracking(0.8)
                             .multilineTextAlignment(.trailing)
                             .foregroundStyle(.white.opacity(0.55))
@@ -204,7 +204,7 @@ struct ReplayInitialTile<S: Shape>: View {
         ZStack {
             LinearGradient(colors: [color, color.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(text.prefix(1).uppercased())
-                .font(.system(size: size * 0.42, weight: .heavy))
+                .font(.app(size: size * 0.42, weight: .heavy))
                 .foregroundStyle(.white)
         }
         .frame(width: size, height: size)

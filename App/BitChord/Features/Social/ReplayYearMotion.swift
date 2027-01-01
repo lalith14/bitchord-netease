@@ -257,7 +257,7 @@ struct ReplayYearKineticText: View {
         ReplayYearFlowLayout(spacing: gap, lineSpacing: 4, centered: centered) {
             ForEach(Array(words.enumerated()), id: \.offset) { index, entry in
                 Text(entry.word)
-                    .font(.system(size: fontSize, weight: entry.bold ? .black : .medium))
+                    .font(.app(size: fontSize, weight: entry.bold ? .black : .medium))
                     .tracking(tracking)
                     .foregroundStyle(entry.bold ? color : color.opacity(0.82))
                     .slideEnter(
@@ -293,7 +293,7 @@ struct ReplayYearCountUp: View {
             : ReplayYearCurves.easeOutCubic(ReplayYearCurves.window(clock.elapsedMs, start: start, duration: duration))
         let shown = Int64(Double(target) * p)
         return Text(format(shown))
-            .font(.system(size: fontSize, weight: .black))
+            .font(.app(size: fontSize, weight: .black))
             .tracking(tracking)
             .foregroundStyle(color)
             .monospacedDigit()

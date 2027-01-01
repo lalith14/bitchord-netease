@@ -49,15 +49,15 @@ enum AppTheme {
             }
         }
 
-        static var display: Font { styled(.system(size: 34), .heavy) }
-        static var headlineLarge: Font { styled(.system(size: 30), .heavy) }
-        static var headline: Font { styled(.system(size: 22), .bold) }
-        static var titleLarge: Font { styled(.system(size: 20), .bold) }
-        static var title: Font { styled(.system(size: 16), .semibold) }
-        static let body = Font.system(size: 16)
-        static let bodySmall = Font.system(size: 14)
-        static var label: Font { styled(.system(size: 12), .semibold) }
-        static var labelSmall: Font { styled(.system(size: 11), .semibold) }
+        static var display: Font { styled(.app(size: 34), .heavy) }
+        static var headlineLarge: Font { styled(.app(size: 30), .heavy) }
+        static var headline: Font { styled(.app(size: 22), .bold) }
+        static var titleLarge: Font { styled(.app(size: 20), .bold) }
+        static var title: Font { styled(.app(size: 16), .semibold) }
+        static let body = Font.app(size: 16)
+        static let bodySmall = Font.app(size: 14)
+        static var label: Font { styled(.app(size: 12), .semibold) }
+        static var labelSmall: Font { styled(.app(size: 11), .semibold) }
     }
 }
 
