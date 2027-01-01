@@ -773,7 +773,7 @@ extension PlayerBackground {
         case .still: return "The song's cover, blurred. It doesn't move."
         case .colors: return "The cover's main colours, moving slowly"
         case .fluid: return "The cover's strongest colours, flowing"
-        case .animated: return "The song's video clip. Songs without one show Still."
+        case .animated: return "The song's video clip. Songs without one show Fill."
         case .visualiser: return "Colours that swell with the beat. Songs played untouched only flow."
         case .fill: return "The cover from edge to edge"
         }

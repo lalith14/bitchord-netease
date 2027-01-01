@@ -375,13 +375,18 @@ private struct PortraitPlayer: View {
     private static let clipReach: CGFloat = 108
     /// The cover stands a little wider than the text and the controls.
     private static let coverBleed: CGFloat = 5
+    /// The same with the lyric line switched off, when it has the room to be bigger.
+    private static let bigCoverBleed: CGFloat = 18
 
     var body: some View {
         let main = model.panes.pane == .main
         let moving = router.nowPlaying.isMoving
         let hero = fillsWindow && router.nowPlaying.isBanner(live: heroMode)
-        let clip = hero && settings.playerBackground == .animated
-        let heroHeight = sleeveFrame == .zero ? 0 : sleeveFrame.maxY + (clip ? Self.clipReach : 10)
+        let clip = hero && settings.playerBackground == .animated && model.canvas.canvas != nil
+        let clipShown = clip && model.canvas.rendered
+        let heroHeight = self.heroHeight(clip: clipShown)
+        let heroFade: ClosedRange<CGFloat>? = clipShown ? nil : NowPlayingLayout.fillFade
+        let heroGrowth: Animation? = reduceAnimation ? nil : Animation.easeInOut(duration: 0.36)
         let deckShown = model.panes.deckShown(picking: lyricsShare?.picking ?? false)
         ZStack(alignment: .top) {
             backdrop(main: main, hero: hero)
@@ -390,6 +395,7 @@ private struct PortraitPlayer: View {
                 PlayerHeroBanner(
                     image: artworkImage,
                     shadesFoot: false,
+                    melts: true,
                     canvas: main && clip ? model.canvas.canvas?.fullScreenClip : nil,
                     // Intent, not the audio's every stall: read here, those flips re-ran the whole
                     // layout's body while a song loaded.
@@ -404,8 +410,10 @@ private struct PortraitPlayer: View {
                 .docked(
                     open: CGRect(x: 0, y: 0, width: size.width, height: heroHeight),
                     shape: ArtworkShape(corner: 0, castsShadow: false, dissolves: true,
-                                        fadeFraction: NowPlayingLayout.fillFadeFraction)
+                                        fadeFraction: NowPlayingLayout.fillFadeFraction,
+                                        fadeBetween: heroFade)
                 )
+                .animation(heroGrowth, value: clipShown)
                 .opacity(main ? 1 : 0)
                 .animation(NowPlayingMotion.collapse, value: main)
                 // Under the handle and the scrim until the player has faded out, then over it: raised
@@ -526,18 +534,30 @@ private struct PortraitPlayer: View {
         model.panes.queueOpen && UIDevice.current.userInterfaceIdiom == .pad ? 720 : artworkWidth
     }
 
-    /// Whether the cover or the clip is across the top of the screen rather than in its square:
-    /// Fill always (once there is a cover), Animated while the song has a clip. The banner stays
-    /// once it has settled for this track, so the screen does not flip between the two.
+    /// The whole window: ``size`` leaves the status bar and the home bar out.
+    private var screen: CGSize {
+        CGSize(width: size.width + insets.leading + insets.trailing, height: size.height + insets.top + insets.bottom)
+    }
+
+    /// How far down the cover or the clip across the top reaches. The cover ends where Fill's does;
+    /// a clip goes on to just above the title.
+    private func heroHeight(clip: Bool) -> CGFloat {
+        let cover = (screen.height * NowPlayingLayout.fillHeight).rounded()
+        guard clip, sleeveFrame != .zero else { return cover }
+        return min(sleeveFrame.maxY + Self.clipReach, (screen.height * NowPlayingLayout.clipHeight).rounded())
+    }
+
+    /// Whether the cover or the clip is across the top of the screen rather than in its square: Fill
+    /// and Animated, once there is a cover. The banner stays once it has settled for this track, so
+    /// the screen does not flip between the two.
     private var heroMode: Bool {
         guard fillsWindow, !song.isVideo else { return false }
         switch settings.playerBackground {
-        case .fill:
+        case .fill, .animated:
             // The mini player's cover counts: the banner draws it until the player's own arrives.
             return model.hero.isHero(fullBleedArtwork: true, fillsWindow: true,
                                      artworkLoaded: model.artwork.loaded || artworkImage != nil,
                                      canvasRendered: false)
-        case .animated: return model.canvas.canvas != nil
         case .still, .colors, .fluid, .visualiser: return false
         }
     }
@@ -562,14 +582,14 @@ private struct PortraitPlayer: View {
                 style: fillsWindow ? style : .still,
                 url: PlayerArtworkLoader.url(for: song),
                 image: artworkImage,
-                palettes: app.palettes,
+                screen: screen,
                 hero: main && hero,
                 sharpCover: lyrics && !blurs && !style.moves,
                 moving: moves,
                 bass: hearsBass
                     ? BassBeatFeed(listen: { player.setBassListening($0) }, latest: { player.latestBassEvent })
                     : nil,
-                onColors: { logBackground($0) }
+                onMade: { logBackground($0, ms: $1) }
             )
             if let clip {
                 PlayerCanvasBlurBackdrop(
@@ -608,15 +628,15 @@ private struct PortraitPlayer: View {
             && !DeviceStrain.shared.isHot && !DeviceStrain.shared.lowPowerMode
     }
 
-    /// One line per song and style: what was behind the player, and the colours read off the cover.
-    private func logBackground(_ colors: CoverColors) {
+    /// One line per song and style: what was behind the player, and what it was made of.
+    private func logBackground(_ made: CoverBackdrop, ms: Int64) {
         let style = settings.playerBackground
         let key = "\(song.videoId)|\(style.rawValue)"
         guard Self.loggedBackground != key else { return }
         Self.loggedBackground = key
-        let tones = "main \(colors.main.hex), strongest \(colors.vivid.hex), second \(colors.second.hex), foot \(colors.foot.hex)"
-        let clip = style == .animated ? (model.canvas.canvas == nil ? ", no clip yet: Still shows" : ", with its clip") : ""
-        TrackLog.d("Player", "player background: \(style.rawValue)\(clip) for '\(song.title)'; the cover's colours: \(tones)", about: song.videoId)
+        let clip = style == .animated ? (model.canvas.canvas == nil ? ", no clip yet: Fill shows" : ", with its clip") : ""
+        let took = ms > 0 ? "made in \(ms) ms" : "already made"
+        TrackLog.d("Player", "player background: \(style.rawValue)\(clip) for '\(song.title)', \(took): \(made.summary)", about: song.videoId)
     }
 
     /// One line per clip: whose it is and its shape, so a log shows where the picture came from.
@@ -657,23 +677,26 @@ private struct PortraitPlayer: View {
 
     private func mainBlock(hero: Bool) -> some View {
         GeometryReader { geo in
-            let wide = geo.size.width + Self.coverBleed * 2
-            let text = PlayerLyricStrip.height + NowPlayingLayout.headerHeight + 4
+            // With the lyric line switched off the cover takes its room: bigger, and midway between the
+            // strip above and the title. Only the switch does it, so the cover keeps one size from song
+            // to song whether or not a song has lyrics.
+            let lined = settings.syncedLyrics && settings.playerLyricsLine
+            let wide = geo.size.width + (lined ? Self.coverBleed : Self.bigCoverBleed) * 2
+            let text = (lined ? PlayerLyricStrip.height : 0) + NowPlayingLayout.headerHeight + 4
             let tallest = max(geo.size.height - text - 34, NowPlayingLayout.thumbSize)
             let side = min(wide, tallest * artworkAspect)
             // What is left over goes above the cover, under it and under the lyric line.
             let spare = max(geo.size.height - side / artworkAspect - text, 0)
             VStack(spacing: 0) {
-                Color.clear.frame(height: spare * 0.34)
+                Color.clear.frame(height: spare * (lined ? 0.34 : 0.5))
                 sleeve(side: side)
-                Color.clear.frame(height: spare * 0.30)
-                PlayerLyricStrip(session: model.lyrics) {
+                Color.clear.frame(height: spare * (lined ? 0.30 : 0.5))
+                PlayerLyricStrip(session: model.lyrics, covered: hero) {
                     withAnimation(NowPlayingMotion.collapse) { model.panes.openLyrics() }
                 }
+                .frame(height: lined ? PlayerLyricStrip.height : 0)
                 .padding(.horizontal, -Self.coverBleed)
-                .opacity(hero ? 0 : 1)
-                .allowsHitTesting(!hero)
-                Color.clear.frame(height: spare * 0.36)
+                Color.clear.frame(height: lined ? spare * 0.36 : 0)
                 PlayerCredits(song: song, model: model)
                     .matchedGeometryEffect(id: "credits", in: namespace)
                 Spacer(minLength: 0)

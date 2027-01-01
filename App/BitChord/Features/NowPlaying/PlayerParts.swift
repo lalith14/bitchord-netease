@@ -8,53 +8,6 @@ import SwiftUI
 // The pieces both layouts of the player share: the "Playing from" strip, the credits with the like
 // and menu discs, the menu itself, and the deck of controls under the artwork.
 
-@available(iOS 18.0, *)
-private struct MusicHapticsIndicator: View {
-    let haptics: MusicHaptics
-    let playing: Bool
-
-    var body: some View {
-        if let label {
-            Image(systemName: symbol)
-                .font(.callout)
-                .foregroundStyle(.white.opacity(emphasis))
-                .fixedSize()
-                .accessibilityLabel(L10n.tr("music_haptics"))
-                .accessibilityValue(label)
-                .accessibilityIdentifier("nowPlaying.musicHaptics")
-        }
-    }
-
-    private var emphasis: Double {
-        switch haptics.status {
-        case .playing where playing: return 1
-        case .ready, .playing: return playing ? 0.75 : 0.5
-        default: return 0.7
-        }
-    }
-
-    private var symbol: String {
-        switch haptics.status {
-        case .unavailable: return "apple.haptics.and.exclamationmark.triangle"
-        case .ready, .playing: return "apple.haptics.and.music.note"
-        case .checking: return "ellipsis.circle"
-        case .inactive, .unidentified: return "questionmark.circle"
-        }
-    }
-
-    private var label: String? {
-        switch haptics.status {
-        case .inactive: return nil
-        case .checking: return L10n.tr("music_haptics_checking")
-        case .unidentified: return L10n.tr("music_haptics_unidentified")
-        case .unavailable: return L10n.tr("music_haptics_unavailable")
-        case .ready, .playing:
-            if !playing { return L10n.tr("music_haptics_paused") }
-            return L10n.tr(haptics.status == .playing ? "music_haptics_active" : "music_haptics_ready")
-        }
-    }
-}
-
 // MARK: - Caption
 
 extension PlaybackOrigin {
@@ -168,23 +121,25 @@ struct PlayerCredits: View {
     @Environment(AppSettings.self) private var settings
     @State private var titleOverflowing = false
     @State private var pendingArtist: String?
+    /// The song whose album is being looked up after a tap on its name.
+    @State private var findingAlbum: String?
 
     var body: some View {
         let titleFont: Font = compact ? .app(size: 17, weight: .bold) : .app(size: 23 * controlScale, weight: .bold)
         let artistFont: Font = .app(size: compact ? 14 : 15 * controlScale)
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: compact ? 1 : 2) {
-                HStack(spacing: 6) {
-                    PlayerMarqueeText(text: song.title, font: titleFont, enabled: !compact,
-                                      onOverflowChange: { titleOverflowing = $0 })
-                        .accessibilityIdentifier("nowPlaying.title")
-                    if #available(iOS 18.0, *), player.engine.musicHaptics.isActive {
-                        MusicHapticsIndicator(haptics: player.engine.musicHaptics, playing: player.engine.isPlaying)
+                PlayerMarqueeText(text: song.title, font: titleFont, enabled: !compact,
+                                  onOverflowChange: { titleOverflowing = $0 })
+                    .accessibilityIdentifier("nowPlaying.title")
+                    .opacity(findingAlbum == nil ? 1 : 0.6)
+                    .contentShape(Rectangle())
+                    .onTapGesture { openAlbum() }
+                    .accessibilityAddTraits(.isLink)
+                    .task(id: findingAlbum) {
+                        guard let videoId = findingAlbum else { return }
+                        await findAlbum(of: videoId)
                     }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { open(song.albumId) }
-                .accessibilityAddTraits(song.albumId == nil ? [] : .isLink)
                 HStack(spacing: 6) {
                     if song.isExplicit == true {
                         Image(systemName: AppSymbol.explicit)
@@ -208,7 +163,10 @@ struct PlayerCredits: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .artworkInk()
             .id("\(song.title)\u{1F}\(song.artist)")
-            .onChange(of: song.videoId) { _, _ in pendingArtist = nil }
+            .onChange(of: song.videoId) { _, _ in
+                pendingArtist = nil
+                findingAlbum = nil
+            }
             .transition(.opacity)
             .animation(.easeInOut(duration: 0.3), value: "\(song.title)\u{1F}\(song.artist)")
             if LocalPlaylistStore.isDeviceSong(song) || (app.accounts.isSignedIn && song.localUri == nil) {
@@ -263,11 +221,47 @@ struct PlayerCredits: View {
         player.notice = QueueNotice(message: L10n.couldntFind(name), symbol: nil)
     }
 
-    private func open(_ browseId: String?) {
-        guard let browseId, !browseId.isEmpty else { return }
+    /// The song's album, at once when it is known: from the song, or from what was found for it
+    /// earlier. Otherwise YouTube is asked, as the menu's "Open album" does.
+    private func openAlbum() {
+        guard findingAlbum == nil else { return }
         Haptics.shared.play(.tap)
+        if showAlbum(of: song, how: "already known") { return }
+        if let links = app.trackLinks.links(for: song.videoId) {
+            if !showAlbum(of: links, how: "found earlier") { noAlbum() }
+            return
+        }
+        guard song.localUri == nil, BestPartStore.isYouTubeVideoID(song.videoId), app.network.status.isOnline else {
+            noAlbum()
+            return
+        }
+        findingAlbum = song.videoId
+    }
+
+    private func findAlbum(of videoId: String) async {
+        let started = ContinuousClock.now
+        let links = try? await app.trackLinks.find(videoId)
+        guard !Task.isCancelled, findingAlbum == videoId else { return }
+        findingAlbum = nil
+        guard router.nowPlaying.isPresented, player.currentSong?.videoId == videoId else { return }
+        if let links, showAlbum(of: links, how: "found in \(TrackLog.ms(since: started)) ms") { return }
+        noAlbum()
+    }
+
+    /// Opens the album `links` names; false when it names none.
+    private func showAlbum(of links: Song, how: String) -> Bool {
+        guard let id = links.albumId?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return false }
+        let name = links.albumName ?? song.albumName ?? song.title
+        TrackLog.d("Player", "name tapped: opening the album '\(name)' (\(how))", about: song.videoId)
+        let seed = BrowseItem(browseId: id, title: name, subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, type: .album)
         router.nowPlaying.close()
-        router.open(AppRoute.browse(browseId))
+        router.open(.album(browseId: id, seed: seed))
+        return true
+    }
+
+    private func noAlbum() {
+        TrackLog.d("Player", "name tapped: no album was found for '\(song.title)'", about: song.videoId)
+        player.notice = QueueNotice(message: "No album found for this song", symbol: nil)
     }
 }
 
@@ -378,8 +372,6 @@ struct PlayerDeck: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 4)
                     .accessibilityIdentifier("nowPlaying.restriction")
-            } else if model.panes.lyricsOpen {
-                PlayerLyricsStatus(session: model.lyrics) { model.sheet = .lyricsProvider }
             }
             PlayerScrubberView(
                 scrub: model.scrub, loading: player.isSwappingVersion,

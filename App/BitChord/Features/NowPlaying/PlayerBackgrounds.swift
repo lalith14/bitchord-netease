@@ -1,18 +1,17 @@
 import AudioDSP
 import BitChordCore
 import SwiftUI
-import Theming
 import UIKit
 
 // What is drawn behind the player: the six styles picked from its three-dots menu (Background
-// Style) or in Settings. Still is the blurred cover, which the lyrics and the queue share; Colors,
-// Fluid and Visualiser are soft pools of the cover's own colours that move while music plays; Fill
-// and Animated put the cover or the song's clip across the screen (``PlayerHeroBanner``) over the
-// cover's own dark shade.
+// Style) or in Settings. Still is the blurred cover, darkened to the foot; Colors and Fluid drift in
+// the cover's own colours (MovingBackdrops.swift); the Visualiser's pools swell with the beat; Fill
+// puts the cover across the top of the screen (``PlayerHeroBanner``) over the colour it ends in, and
+// Animated puts the song's clip there, or the cover as Fill does while the song has none.
 //
-// The moving ones are drawn 20 times a second (30 for the Visualiser) and only while music plays
-// with the player in front: paused, locked, in the background, on a hot phone or in Low Power Mode
-// they stand still and cost nothing.
+// What they are made from is read off the cover once per song (CoverReading.swift). They move only
+// while music plays with the player in front: paused, locked, in the background, on a hot phone or in
+// Low Power Mode they stand still and cost nothing.
 
 // MARK: - Colours
 
@@ -48,6 +47,15 @@ struct CoverTone: Hashable, Sendable {
         return CoverTone(red: push(red), green: push(green), blue: push(blue))
     }
 
+    /// The same hue with another saturation and brightness.
+    func hued(saturation target: Double, brightness: Double) -> CoverTone {
+        let top = peak, rich = saturation
+        guard top > 0, rich > 0 else { return CoverTone(red: brightness, green: brightness, blue: brightness) }
+        let push = target / rich
+        func part(_ value: Double) -> Double { brightness * (1 - (1 - value / top) * push) }
+        return CoverTone(red: part(red), green: part(green), blue: part(blue))
+    }
+
     func toward(_ next: CoverTone, _ share: Double) -> CoverTone {
         func part(_ from: Double, _ to: Double) -> Double { from + (to - from) * share }
         return CoverTone(red: part(red, next.red), green: part(green, next.green), blue: part(blue, next.blue))
@@ -63,7 +71,7 @@ struct CoverTone: Hashable, Sendable {
     }
 }
 
-/// The few colours the backgrounds are made of, read once per cover from a thumbnail of it.
+/// The few colours the Visualiser is made of, read once per cover from a thumbnail of it.
 struct CoverColors: Hashable, Sendable {
     /// The colour most of the cover is.
     var main: CoverTone
@@ -71,12 +79,10 @@ struct CoverColors: Hashable, Sendable {
     var vivid: CoverTone
     /// The next strongest that is plainly another colour.
     var second: CoverTone
-    /// The cover's bottom edge, which Fill dissolves into.
-    var foot: CoverTone
 
     static let plain = CoverColors(
         main: CoverTone(red: 0.16, green: 0.16, blue: 0.18), vivid: CoverTone(red: 0.22, green: 0.22, blue: 0.26),
-        second: CoverTone(red: 0.14, green: 0.15, blue: 0.2), foot: CoverTone(red: 0.1, green: 0.1, blue: 0.11)
+        second: CoverTone(red: 0.14, green: 0.15, blue: 0.2)
     )
 
     static func read(_ image: CGImage) -> CoverColors? {
@@ -101,7 +107,6 @@ struct CoverColors: Hashable, Sendable {
             var tone: CoverTone { CoverTone(red: red / count, green: green / count, blue: blue / count) }
         }
         var pools: [Int: Pool] = [:]
-        var foot = Pool()
         for y in 0..<side {
             for x in 0..<side {
                 let at = (y * side + x) * 4
@@ -113,13 +118,6 @@ struct CoverColors: Hashable, Sendable {
                 pool.blue += b
                 pool.count += 1
                 pools[key] = pool
-                // The bitmap's first row is the picture's top.
-                if y >= side - 4 {
-                    foot.red += r
-                    foot.green += g
-                    foot.blue += b
-                    foot.count += 1
-                }
             }
         }
         let total = Double(side * side)
@@ -138,17 +136,14 @@ struct CoverColors: Hashable, Sendable {
         let second = strong.filter { $0.tone.at(peak: 0.8).distance(to: vivid.at(peak: 0.8)) > 0.28 }
             .max(by: { strength($0.tone, $0.share) < strength($1.tone, $1.share) })?.tone
             ?? (main.at(peak: 0.8).distance(to: vivid.at(peak: 0.8)) > 0.2 ? main : vivid.capped(peak: 0.45, luminance: 0.2))
-        return CoverColors(main: main, vivid: vivid, second: second, foot: foot.tone)
+        return CoverColors(main: main, vivid: vivid, second: second)
     }
 
     /// Part of the way (0…1) from these colours to `next`.
     func toward(_ next: CoverColors, _ share: Double) -> CoverColors {
         CoverColors(main: main.toward(next.main, share), vivid: vivid.toward(next.vivid, share),
-                    second: second.toward(next.second, share), foot: foot.toward(next.foot, share))
+                    second: second.toward(next.second, share))
     }
-
-    /// What Fill and Animated stand on: the cover's foot, dark enough for the controls.
-    var ground: CoverTone { foot.saturated(1.25).capped(peak: 0.24, luminance: 0.05) }
 }
 
 // MARK: - Beats
@@ -216,15 +211,9 @@ struct ColourPool: Equatable {
 
 enum ColourPools {
     /// What lies under the pools, top to bottom.
-    static func ground(_ style: PlayerBackground, _ colors: CoverColors) -> (top: CoverTone, bottom: CoverTone) {
-        switch style {
-        case .fluid, .visualiser:
-            let base = colors.vivid.saturated(1.2)
-            return (base.capped(peak: 0.36, luminance: 0.10), base.capped(peak: 0.22, luminance: 0.05))
-        default:
-            let base = colors.main.saturated(1.15)
-            return (base.capped(peak: 0.52, luminance: 0.15), base.capped(peak: 0.22, luminance: 0.06))
-        }
+    static func ground(_ colors: CoverColors) -> (top: CoverTone, bottom: CoverTone) {
+        let base = colors.vivid.saturated(1.2)
+        return (base.capped(peak: 0.36, luminance: 0.10), base.capped(peak: 0.22, luminance: 0.05))
     }
 
     /// A slow swing of `reach` either side of `middle`.
@@ -232,28 +221,9 @@ enum ColourPools {
         middle + reach * sin(angle)
     }
 
-    /// The pools `time` seconds into playing. `beat` (0…1) swells the Visualiser's.
-    static func at(_ style: PlayerBackground, _ colors: CoverColors, time: Double, beat: Double = 0) -> [ColourPool] {
-        switch style {
-        case .colors: return drifting(colors, time: time)
-        case .fluid: return flowing(colors, time: time * 0.34, beat: 0)
-        case .visualiser: return flowing(colors, time: time * 0.22, beat: beat)
-        case .still, .animated, .fill: return []
-        }
-    }
-
-    private static func drifting(_ colors: CoverColors, time: Double) -> [ColourPool] {
-        let accent = colors.second.saturated(1.15).capped(peak: 0.34, luminance: 0.09)
-        let lift = colors.main.saturated(1.2).capped(peak: 0.62, luminance: 0.17)
-        let dark = CoverTone(red: 0, green: 0, blue: 0)
-        var pools: [ColourPool] = []
-        pools.append(ColourPool(x: swing(0.62, 0.16, time * 0.11), y: swing(0.05, 0.05, time * 0.13), radius: 0.36,
-                                stretch: 1.5, turn: time * 0.03, tone: lift, opacity: 0.75))
-        pools.append(ColourPool(x: swing(0.92, 0.10, time * 0.09), y: swing(0.90, 0.06, time * 0.12), radius: 0.34,
-                                stretch: 1.3, turn: time * 0.04, tone: accent, opacity: 0.85))
-        pools.append(ColourPool(x: swing(0.05, 0.10, time * 0.07), y: swing(0.62, 0.07, time * 0.10), radius: 0.30,
-                                stretch: 1.4, turn: time * -0.03, tone: dark, opacity: 0.30))
-        return pools
+    /// The pools `time` seconds into playing, swollen by `beat` (0…1).
+    static func at(_ colors: CoverColors, time: Double, beat: Double) -> [ColourPool] {
+        flowing(colors, time: time * 0.22, beat: beat)
     }
 
     private static func flowing(_ colors: CoverColors, time t: Double, beat: Double) -> [ColourPool] {
@@ -279,9 +249,8 @@ enum ColourPools {
     }
 }
 
-/// Colors, Fluid or the Visualiser, moving while `moving`.
+/// The Visualiser, moving while `moving`.
 private struct ColourPoolsView: View {
-    let style: PlayerBackground
     let colors: CoverColors
     let moving: Bool
     /// Nil hears no beats.
@@ -306,13 +275,12 @@ private struct ColourPoolsView: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: changing || style == .visualiser ? 1.0 / 30 : 1.0 / 20,
-                                paused: !moving && !changing)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving && !changing)) { timeline in
             let time = elapsed + (started.map { max(0, timeline.date.timeIntervalSince($0)) } ?? 0)
-            let level = style == .visualiser ? swell.level(at: timeline.date) : 0
+            let level = swell.level(at: timeline.date)
             let tones = shown(at: timeline.date)
             Canvas(opaque: true) { context, size in
-                Self.draw(style, tones, time: time, beat: level, in: context, size: size)
+                Self.draw(tones, time: time, beat: level, in: context, size: size)
             }
         }
         .onChange(of: moving, initial: true) { _, active in
@@ -358,17 +326,17 @@ private struct ColourPoolsView: View {
         }
     }
 
-    private var listens: Bool { style == .visualiser && bass != nil && moving }
+    private var listens: Bool { bass != nil && moving }
 
-    private static func draw(_ style: PlayerBackground, _ colors: CoverColors, time: Double, beat: Double,
+    private static func draw(_ colors: CoverColors, time: Double, beat: Double,
                              in context: GraphicsContext, size: CGSize) {
-        let ground = ColourPools.ground(style, colors)
+        let ground = ColourPools.ground(colors)
         let whole = Path(CGRect(origin: .zero, size: size))
         context.fill(whole, with: .linearGradient(
             Gradient(colors: [ground.top.color, ground.bottom.color]),
             startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
         ))
-        for pool in ColourPools.at(style, colors, time: time, beat: beat) {
+        for pool in ColourPools.at(colors, time: time, beat: beat) {
             var drawing = context
             drawing.translateBy(x: pool.x * size.width, y: pool.y * size.height)
             drawing.rotate(by: .radians(pool.turn))
@@ -392,28 +360,57 @@ private struct ColourPoolsView: View {
 // MARK: - The background
 
 /// The picked style behind the player, its lyrics and its queue.
+@MainActor
 struct PlayerBackgroundView: View {
+    /// How long one song's picture takes to become the next one's.
+    static let crossfade: TimeInterval = 0.35
+
     let style: PlayerBackground
     let url: URL?
     let image: UIImage?
-    let palettes: ArtworkPaletteCache
-    /// The cover or the clip is across the top of the screen: its own dark shade goes under it.
+    /// The whole window, whose shape the blurred cover is cut to.
+    let screen: CGSize
+    /// The cover or the clip is across the top of the screen: the colour it ends in goes under it.
     let hero: Bool
     /// Behind the lyrics with their blur switched off: the cover itself, dimmed.
     var sharpCover = false
     let moving: Bool
     var bass: BassBeatFeed?
-    var onColors: (CoverColors) -> Void = { _ in }
+    /// What was made for the cover, and how long it took in milliseconds.
+    var onMade: (CoverBackdrop, Int64) -> Void = { _, _ in }
 
-    @State private var colors: CoverColors?
+    @State private var made: CoverBackdrop
+    /// The style ``made`` is for: a newly picked one shows once it has something to show.
+    @State private var madeStyle: PlayerBackground
+
+    init(style: PlayerBackground, url: URL?, image: UIImage?, screen: CGSize, hero: Bool, sharpCover: Bool = false,
+         moving: Bool, bass: BassBeatFeed? = nil, onMade: @escaping (CoverBackdrop, Int64) -> Void = { _, _ in }) {
+        self.style = style
+        self.url = url
+        self.image = image
+        self.screen = screen
+        self.hero = hero
+        self.sharpCover = sharpCover
+        self.moving = moving
+        self.bass = bass
+        self.onMade = onMade
+        let kept = url.flatMap { CoverBackdropStore.backdrop(CoverBackdropStore.Key(url: $0, style: style)) }
+        _made = State(initialValue: kept ?? CoverBackdrop())
+        _madeStyle = State(initialValue: style)
+    }
 
     /// What the picked style comes down to on this surface.
-    private enum Surface: Hashable { case blurred, sharp, ground, pools(PlayerBackground) }
+    private enum Surface: Hashable { case blurred, sharp, ground, moving(PlayerBackground) }
 
     private var surface: Surface {
         if sharpCover { return .sharp }
-        if hero { return .ground }
-        return style.moves ? .pools(style) : .blurred
+        if hero, made.ground != nil { return .ground }
+        return madeStyle.moves ? .moving(madeStyle) : .blurred
+    }
+
+    private struct Ask: Equatable {
+        let cover: ObjectIdentifier?
+        let style: PlayerBackground
     }
 
     var body: some View {
@@ -421,46 +418,71 @@ struct PlayerBackgroundView: View {
             Color.black
             switch surface {
             case .blurred:
-                PlayerArtworkBlurBackdrop(url: url, palettes: palettes, scrims: Self.stillScrims)
-                    .saturation(1.2)
+                SmoothCover(image: made.still, duration: Self.crossfade)
                     .transition(.opacity)
             case .sharp:
                 sharp.transition(.opacity)
             case .ground:
-                (colors ?? .plain).ground.color
-                    .animation(.easeInOut(duration: 0.8), value: colors)
+                (made.ground?.color ?? Color.black)
+                    .animation(.easeInOut(duration: Self.crossfade), value: made.ground)
                     .transition(.opacity)
-            case .pools(let style):
-                ColourPoolsView(style: style, colors: colors ?? .plain, moving: moving, bass: bass)
-                    .transition(.opacity)
+            case .moving(let style):
+                drifting(style).transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: surface)
+        .animation(.easeInOut(duration: Self.crossfade), value: surface)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .task(id: image.map(ObjectIdentifier.init)) {
-            guard let source = image?.cgImage else { return }
-            let read = await Task.detached(priority: .userInitiated) { CoverColors.read(source) }.value
-            guard !Task.isCancelled, let read else { return }
-            colors = read
-            onColors(read)
+        .task(id: Ask(cover: image.map(ObjectIdentifier.init), style: style)) { await make() }
+    }
+
+    @ViewBuilder
+    private func drifting(_ style: PlayerBackground) -> some View {
+        switch style {
+        case .colors:
+            if let flow = made.flow { FlowBackdrop(colors: flow, moving: moving).transition(.opacity) }
+        case .fluid:
+            if let fluid = made.fluid { FluidBackdrop(image: fluid, moving: moving).transition(.opacity) }
+        case .visualiser:
+            ColourPoolsView(colors: made.colors ?? .plain, moving: moving, bass: bass)
+        case .still, .animated, .fill:
+            EmptyView()
         }
+    }
+
+    private func make() async {
+        guard let cover = image?.cgImage else { return }
+        let style = self.style, screen = self.screen
+        // The mini player's small cover stands in until the player's own has loaded: it is read too, so
+        // the colours are there at once, but not kept.
+        let whole = cover.width >= 300
+        let key = url.map { CoverBackdropStore.Key(url: $0, style: style) }
+        if let key, let kept = CoverBackdropStore.backdrop(key) {
+            withAnimation(.easeInOut(duration: Self.crossfade)) {
+                made = kept
+                madeStyle = style
+            }
+            onMade(kept, 0)
+            return
+        }
+        let started = ContinuousClock.now
+        let fresh = await Task.detached(priority: .userInitiated) {
+            CoverBackdrop.make(style, from: cover, screen: screen)
+        }.value
+        guard !Task.isCancelled else { return }
+        if whole, let key { CoverBackdropStore.keep(fresh, for: key) }
+        withAnimation(.easeInOut(duration: Self.crossfade)) {
+            made = fresh
+            madeStyle = style
+        }
+        if whole { onMade(fresh, TrackLog.ms(since: started)) }
     }
 
     private var sharp: some View {
         Color.black
-            .overlay { SmoothCover(image: image) }
+            .overlay { SmoothCover(image: image, duration: Self.crossfade) }
             .overlay(Color.black.opacity(0.58))
             .clipped()
     }
-
-    /// The cover's light at the top, nearly black under the buttons.
-    private static let stillScrims: [ThemeGradientStop] = [
-        ThemeGradientStop(location: 0, color: ThemeColor.black.withAlpha(0.34)),
-        ThemeGradientStop(location: 0.52, color: ThemeColor.black.withAlpha(0.44)),
-        ThemeGradientStop(location: 0.74, color: ThemeColor.black.withAlpha(0.64)),
-        ThemeGradientStop(location: 0.90, color: ThemeColor.black.withAlpha(0.88)),
-        ThemeGradientStop(location: 1, color: ThemeColor.black.withAlpha(0.96)),
-    ]
 }

@@ -95,8 +95,8 @@ final class PlayerArtworkLoader {
 
 // MARK: - Warming
 
-/// Warms the covers a skip is about to show: the next and previous queue entries' player cover,
-/// tint and blurred backdrop, so the swap paints them on its first frame. Everything is read
+/// Warms the covers a skip is about to show: the next and previous queue entries' player cover and
+/// tint, so the swap paints them on its first frame. Everything is read
 /// at the URL and size the player itself asks for, and the colour reads take the cover's bytes from
 /// the image cache, so each neighbour costs one download and nothing is fetched twice.
 ///
@@ -151,8 +151,7 @@ final class PlayerArtworkWarmer {
             // Unsized, the key the player draws its cover from.
             async let cover = images.image(for: url)
             async let seed = palettes.seed(for: url, artPixels: size)
-            async let blur = palettes.blurredArtwork(for: url, artPixels: size)
-            _ = await (cover, seed, blur)
+            _ = await (cover, seed)
         }
     }
 }
@@ -213,6 +212,8 @@ struct PlayerHeroBanner: View {
     let image: UIImage?
     /// The dark foot the sideways player's row of buttons stands on.
     var shadesFoot = true
+    /// The cover melts into a blur toward its foot, as Fill draws it.
+    var melts = false
     var canvas: CanvasArtwork?
     var isPlaying = false
     var pausedForTransition = false
@@ -223,7 +224,9 @@ struct PlayerHeroBanner: View {
     var body: some View {
         // Overlays of a flexible clear base, so the filled picture can't size the banner.
         Color.clear
-            .overlay { SmoothCover(image: image) }
+            .overlay {
+                if melts { MeltingCover(image: image) } else { SmoothCover(image: image) }
+            }
             .overlay {
                 if let canvas {
                     PlayerCanvasView(
@@ -253,5 +256,27 @@ struct PlayerHeroBanner: View {
                 .allowsHitTesting(false)
             }
             .animation(.easeOut(duration: 0.3), value: image == nil)
+    }
+}
+
+/// The cover with its foot melted into a blur (``CoverBackdrop/melting(_:)``). The last song's stays
+/// until the new one's is made, so one picture turns into the next and nothing shows in between.
+private struct MeltingCover: View {
+    let image: UIImage?
+
+    @State private var melted: UIImage?
+
+    var body: some View {
+        SmoothCover(image: melted ?? image, duration: PlayerBackgroundView.crossfade)
+            .task(id: image.map(ObjectIdentifier.init)) {
+                guard let cover = image?.cgImage else {
+                    // Between two songs there is no cover for a moment; only a lasting lack of one shows.
+                    try? await Task.sleep(for: .seconds(1))
+                    if !Task.isCancelled { melted = nil }
+                    return
+                }
+                let made = await Task.detached(priority: .userInitiated) { CoverBackdrop.melting(cover) }.value
+                if !Task.isCancelled { melted = made ?? image }
+            }
     }
 }

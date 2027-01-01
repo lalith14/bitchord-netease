@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// The cover on its own: tapped in the player, it floats to the middle of a darkened screen, tilts
-/// under the finger with a light running over it, and goes back with a pull down or the cross. The
+/// under the finger, and goes back with a pull down or the cross. The
 /// music plays on, and a new song's cover takes its place.
 struct CoverViewer: View {
     let image: UIImage?
@@ -17,13 +17,12 @@ struct CoverViewer: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var shown = false
     @State private var closing = false
-    /// Degrees about the upright and the level axis.
+    /// How far the finger has gone, which the cover leans after.
     @State private var tilt = CGSize.zero
     @State private var pull: CGFloat = 0
     /// What the drag under way does: across tilts, down pulls the cover away.
     @State private var pulling: Bool?
 
-    private static let mostTilt: CGFloat = 20
     private static let pullToClose: CGFloat = 110
 
     private var still: Bool { systemReduceMotion || settings.reduceAnimation }
@@ -70,31 +69,15 @@ struct CoverViewer: View {
     }
 
     private func cover(width: CGFloat, height: CGFloat) -> some View {
-        let lean = min(max(abs(tilt.width), abs(tilt.height)) / 12, 1)
-        return Color(white: 0.12)
+        Color(white: 0.12)
             .overlay {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 }
             }
             .frame(width: width, height: height)
-            .overlay {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.34),
-                        .init(color: .white.opacity(0.34), location: 0.5),
-                        .init(color: .clear, location: 0.66),
-                    ],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                )
-                .frame(width: width * 2, height: height * 2)
-                .offset(x: tilt.width / Self.mostTilt * width * 0.6, y: tilt.height / Self.mostTilt * height * 0.4)
-                .opacity(lean)
-                .allowsHitTesting(false)
-            }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .rotation3DEffect(.degrees(Double(tilt.width)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-            .rotation3DEffect(.degrees(Double(-tilt.height)), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+            .modifier(CoverTilt(drag: tilt))
             .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
             .accessibilityElement()
             .accessibilityLabel("Cover")
@@ -110,11 +93,11 @@ struct CoverViewer: View {
                 if pulling == true {
                     pull = max(move.height, 0)
                 } else if !still {
-                    func held(_ points: CGFloat) -> CGFloat {
-                        min(max(points / 8, -Self.mostTilt), Self.mostTilt)
-                    }
                     withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.86)) {
-                        tilt = CGSize(width: held(move.width), height: held(move.height))
+                        // Past the full lean more travel does nothing, and must not wind the spring up.
+                        let most: CGFloat = 170
+                        let scale = min(1, most / max(hypot(move.width, move.height), 1))
+                        tilt = CGSize(width: move.width * scale, height: move.height * scale)
                     }
                 }
             }
@@ -146,5 +129,32 @@ struct CoverViewer: View {
             try? await Task.sleep(for: .milliseconds(270))
             onClose()
         }
+    }
+}
+
+/// One lean toward the finger, never more than ``most`` whichever way it goes. Two turns on top of
+/// each other, one sideways and one up and down, each drew its own perspective: near a corner they
+/// added up and pulled that corner out of shape.
+private struct CoverTilt: ViewModifier, Animatable {
+    var drag: CGSize
+
+    /// Degrees, and how near the eye is, as measured from Spotify's own cover.
+    private static let most: CGFloat = 12
+    private static let perspective: CGFloat = 0.48
+    /// Points of travel that would reach ``most`` if the lean did not ease off on its way there.
+    private static let reach: CGFloat = 96
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(drag.width, drag.height) }
+        set { drag = CGSize(width: newValue.first, height: newValue.second) }
+    }
+
+    func body(content: Content) -> some View {
+        let travel = hypot(drag.width, drag.height)
+        let degrees = Self.most * tanh(travel / Self.reach)
+        // Any axis will do for no lean at all.
+        let axis: (x: CGFloat, y: CGFloat, z: CGFloat) = travel > 0.01
+            ? (x: -drag.height / travel, y: drag.width / travel, z: 0) : (x: 0, y: 1, z: 0)
+        content.rotation3DEffect(.degrees(Double(degrees)), axis: axis, perspective: Self.perspective)
     }
 }

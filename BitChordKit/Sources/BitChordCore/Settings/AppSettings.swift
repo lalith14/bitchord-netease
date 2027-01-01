@@ -626,9 +626,11 @@ public final class AppSettings {
         didSet { write(.syncedLyrics, syncedLyrics) }
     }
 
-    /// Hide the line above the progress bar while keeping the full lyrics panel available.
-    public var hideLyricsPreview: Bool = false {
-        didSet { write(.hideLyricsPreview, hideLyricsPreview) }
+    /// The line being sung, under the player's cover. Off leaves the full lyrics as they are and gives
+    /// the cover the line's room. A switch of its own, on until it is turned off: the one that hid the
+    /// old line above the progress bar doesn't carry over.
+    public var playerLyricsLine: Bool = true {
+        didSet { write(.playerLyricsLine, playerLyricsLine) }
     }
 
     /// Blurs unfocused lyric lines, keeping the active line sharp.
@@ -1428,7 +1430,7 @@ public final class AppSettings {
         disableSpotifyCanvas = readBool(.disableSpotifyCanvas, default: false)
 
         syncedLyrics = readBool(.syncedLyrics, default: true)
-        hideLyricsPreview = readBool(.hideLyricsPreview, default: false)
+        playerLyricsLine = readBool(.playerLyricsLine, default: true)
         lyricsBlur = readBool(.lyricsBlur, default: true)
         lyricsCanvasBlurRadius = readInt(.lyricsCanvasBlurRadius, default: Self.defaultLyricsCanvasBlurRadius)
         lyricsCharacterSync = readBool(.lyricsCharacterSync, default: true)

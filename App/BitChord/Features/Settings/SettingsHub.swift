@@ -239,6 +239,8 @@ enum SettingsWords {
     static let adaptiveQualitySubtitle = "Steps quality down while the connection is too slow for it, and back up once it isn't. Never above your choice."
     static let letterSyncTitle = "Letter-by-letter lyrics"
     static let letterSyncSubtitle = "Each letter lights up and rises as it's sung. Off lights each word whole."
+    static let lyricsLineTitle = "Lyrics line in player"
+    static let lyricsLineSubtitle = "Shows the line being sung under the cover. Off makes the cover bigger."
     static let bigCoverTitle = "Big cover with the phone sideways"
     static let bigCoverSubtitle = "The cover fills its side of the player. Also the Lock Screen's picture for songs without a clip."
     static let sidewaysOnly = "For the player with the phone on its side"

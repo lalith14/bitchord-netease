@@ -4,8 +4,8 @@ import SwiftUI
 import Theming
 import UIKit
 
-// The pre-blurred cover behind the player, its lyrics and its queue, and the song's clip blurred
-// behind full-screen lyrics. The other backgrounds are in PlayerBackgrounds.swift.
+// The pre-blurred cover behind the sideways player, and the song's clip blurred behind full-screen
+// lyrics. The upright player's backgrounds are in PlayerBackgrounds.swift.
 
 /// A vertical gradient from Theming's stops.
 struct PlayerScrimGradient: View {
@@ -25,17 +25,14 @@ struct PlayerScrimGradient: View {
 struct PlayerArtworkBlurBackdrop: View {
     let url: URL?
     let palettes: ArtworkPaletteCache
-    /// The black laid over it, top to bottom.
-    let scrims: [ThemeGradientStop]
 
     @State private var image: UIImage?
 
     /// Starts on the cached blur when there is one, so a player reopened on the lyrics or the queue
     /// paints it on its first frame rather than the floor colour until the task runs.
-    init(url: URL?, palettes: ArtworkPaletteCache, scrims: [ThemeGradientStop] = ArtworkBlur.scrimStops) {
+    init(url: URL?, palettes: ArtworkPaletteCache) {
         self.url = url
         self.palettes = palettes
-        self.scrims = scrims
         let cached = url.flatMap(palettes.cachedBlurredArtwork(for:))?.makeCGImage()
         _image = State(initialValue: cached.map { UIImage(cgImage: $0) })
     }
@@ -43,7 +40,7 @@ struct PlayerArtworkBlurBackdrop: View {
     var body: some View {
         ArtworkMeshBackdropStyle.fallback.color
             .overlay { SmoothCover(image: image) }
-            .overlay(PlayerScrimGradient(stops: scrims))
+            .overlay(PlayerScrimGradient(stops: ArtworkBlur.scrimStops))
             .clipped()
             .ignoresSafeArea()
             .accessibilityHidden(true)

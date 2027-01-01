@@ -79,6 +79,9 @@ struct ArtworkShape: Equatable {
     /// The full-bleed banner: its gradient foot and its square corners belong to rest.
     var dissolves = false
     var fadeFraction = NowPlayingLayout.heroFadeFraction
+    /// The foot fades along an S-curve between these two shares of the height, as Fill's does, in
+    /// place of a straight fade over ``fadeFraction``.
+    var fadeBetween: ClosedRange<CGFloat>?
 
     var role: ArtworkRole { dissolves ? .banner : .sleeve }
 }
@@ -773,7 +776,7 @@ private struct Docked: ViewModifier {
                 #if DEBUG
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dock.probeShown[shape.role] = $0 }
                 #endif
-                .modifier(BannerDissolve(fraction: shape.fadeFraction, share: shape.dissolves ? placed.dissolve : nil))
+                .modifier(BannerDissolve(fraction: shape.fadeFraction, between: shape.fadeBetween, share: shape.dissolves ? placed.dissolve : nil))
                 .clipShape(RoundedRectangle(cornerRadius: placed.corner, style: .continuous))
                 .shadow(color: .black.opacity(0.35 * placed.shadow), radius: 14 * placed.shadow, y: 8 * placed.shadow)
                 .animation(.easeOut(duration: 0.25), value: shape.castsShadow)
@@ -801,20 +804,34 @@ private struct Docked: ViewModifier {
 /// A sleeve passes nil and is not masked, so it is not drawn into a buffer of its own.
 private struct BannerDissolve: ViewModifier {
     let fraction: CGFloat
+    var between: ClosedRange<CGFloat>?
     let share: CGFloat?
+
+    /// The mask's stops from opaque to `1 − share`.
+    private func stops(_ share: CGFloat) -> [Gradient.Stop] {
+        guard let between else {
+            return [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: 1 - fraction),
+                .init(color: .black.opacity(1 - share), location: 1),
+            ]
+        }
+        let length = between.upperBound - between.lowerBound
+        var stops: [Gradient.Stop] = [.init(color: .black, location: 0)]
+        for step in 0...12 {
+            let t = CGFloat(step) / 12
+            let eased = t * t * (3 - 2 * t)
+            stops.append(.init(color: .black.opacity(1 - share * eased), location: between.lowerBound + length * t))
+        }
+        stops.append(.init(color: .black.opacity(1 - share), location: 1))
+        return stops
+    }
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if let share {
             content.mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 1 - fraction),
-                        .init(color: .black.opacity(1 - share), location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
+                LinearGradient(stops: stops(share), startPoint: .top, endPoint: .bottom)
             )
         } else {
             content

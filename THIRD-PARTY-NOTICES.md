@@ -160,6 +160,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+**[PwEevee](https://github.com/codeboy2012/PwEevee) by codeboy2012 and [spoti.pw](https://github.com/skopevoj/spoti.pw) by skopevoj (release 0.21.1)**
+
+- Licence: GPL-3.0
+- Used in: `App/BitChord/Features/NowPlaying/CoverReading.swift` and `MovingBackdrops.swift`
+- The player's Still, Colors, Fluid and Fill backgrounds are ported from their `SGRPalette.m`, `SGRFlow.m`, `SGRFluid.m` and `SGRField.m`.
+
 ## Other bundled content
 
 - BotGuard client page: `BitChordKit/Sources/StreamResolution/PoToken/PoTokenPage.swift` embeds the page from Android v1.7 (`app/src/main/assets/po_token.html`). Its comments reference BgUtils by LuanRT. The page has no separate licence statement, so its independent origin and licence remain unconfirmed.

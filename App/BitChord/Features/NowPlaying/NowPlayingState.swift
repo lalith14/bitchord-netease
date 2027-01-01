@@ -301,8 +301,14 @@ enum NowPlayingLayout {
     static let artTitleGap: CGFloat = 20
     /// Share of the full-bleed banner's height given over to its dissolve.
     static let heroFadeFraction: CGFloat = 0.42
-    /// The same for Fill and Animated, whose picture stays whole nearly to its foot.
+    /// The same for a clip, which stays whole nearly to its foot.
     static let fillFadeFraction: CGFloat = 0.16
+    /// Fill's cover: how much of the window's height it takes, and the shares of its own height its
+    /// foot fades between (SGRField.m, see CoverReading.swift).
+    static let fillHeight: CGFloat = 0.625
+    static let fillFade: ClosedRange<CGFloat> = 0.76...0.985
+    /// The most of the window's height a clip takes: to just above the title.
+    static let clipHeight: CGFloat = 0.686
 
     /// Whether the player takes its two-column landscape shape: a landscape window, wide enough.
     /// A phone on its side and a tablet in landscape are the same shape and get the same layout;
