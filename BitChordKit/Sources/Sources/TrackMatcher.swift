@@ -639,6 +639,8 @@ public enum TrackMatcher {
         "live", "concert", "unplugged", "acoustic", "instrumental", "karaoke",
         // A stem is not the song: "Vocals Only" carries the right title and artist.
         "vocals", "vocal", "acapella", "acappella", "backing", "stems", "stem",
+        // "Call Out My Name (A Cappella)" splits into "a" and "cappella", and passed for the song.
+        "cappella", "capella",
         "cover", "rendition", "demo", "reprise", "remake", "rework", "extended", "edit",
         "version", "mix", "dub", "vip", "session", "sessions",
         "sped", "slowed", "reverb", "nightcore", "lofi", "orchestral", "symphonic",
