@@ -15,13 +15,23 @@
       "localizedDescription": "Listen on iPhone and iPad with synced lyrics, offline downloads and Listen Together rooms. Import local tracks from Files or connect to your SMB and WebDAV music libraries.",
       "iconURL": "https://raw.githubusercontent.com/lalith14/bitchord-netease/main/docs/assets/bitchord-icon-192.png",
       "version": "1.9.0",
-      "versionDate": "2027-01-01T01:19:58Z",
-      "versionDescription": "What's new in this build:\n• Listener, subscriber, play and view counts are always in K, M or B, never lakh or crore.\n• Updated to BitChord 1.9.0\n• Open artist lets you pick the singer when a song has more than one\n• Skipping quickly and dragging the bar follow your last tap\n• Songs started from the Lock Screen have time to load\n• Lyrics stay with the song better after a seek, and wrong matches are refused\n• Adding to and removing from your playlists is more reliable; pull down to refresh one\n• The queue has a button to stop and clear it\n\nVersion 1.9.0 (5): BitChord 1.9.0 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
-      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.9.0-5-0526759/BitChordN-1.9.0-5-0526759.ipa",
-      "size": 46207361,
-      "sha256": "0194503d297bfa690ea0aff238b222734102d807a3cf168ba2ffb8318af734fa",
+      "versionDate": "2027-01-01T12:57:55Z",
+      "versionDescription": "What's new in this build:\n• Home no longer gets stuck on an old page when you open the app without a signal.\n• Closing the app keeps your place in the song, so it no longer starts again from the beginning.\n• The Live Activity goes away when you close the app, and 20 seconds after you pause and leave it.\n\nVersion 1.9.0 (6): BitChord 1.9.0 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
+      "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.9.0-6-086deed/BitChordN-1.9.0-6-086deed.ipa",
+      "size": 46214290,
+      "sha256": "6de9547ceb7fd311e9508d949bf987923b3e5a794b5069170945b37b3ba9434e",
       "minOSVersion": "17.0",
       "versions": [
+        {
+          "version": "1.9.0",
+          "buildVersion": "6",
+          "date": "2027-01-01T12:57:55Z",
+          "localizedDescription": "What's new in this build:\n• Home no longer gets stuck on an old page when you open the app without a signal.\n• Closing the app keeps your place in the song, so it no longer starts again from the beginning.\n• The Live Activity goes away when you close the app, and 20 seconds after you pause and leave it.\n\nVersion 1.9.0 (6): BitChord 1.9.0 with NetEase as its source of sound. It is an app of its own, with its own songs, downloads and settings.\n\nInstall: in Feather, sign it and install it. For an update, use the same certificate and install it over this BitChord you have (don't delete the old one, or your downloads and settings go with it).",
+          "downloadURL": "https://github.com/lalith14/bitchord-netease/releases/download/netease-1.9.0-6-086deed/BitChordN-1.9.0-6-086deed.ipa",
+          "size": 46214290,
+          "sha256": "6de9547ceb7fd311e9508d949bf987923b3e5a794b5069170945b37b3ba9434e",
+          "minOSVersion": "17.0"
+        },
         {
           "version": "1.9.0",
           "buildVersion": "5",
