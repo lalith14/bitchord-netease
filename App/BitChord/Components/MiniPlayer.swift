@@ -82,9 +82,11 @@ struct MiniPlayer: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text(song.title)
-                        .font(AppTheme.Typeface.styled(.app(size: isInline ? 13 : (inSystemAccessory ? 14 : 16)), .semibold))
-                        .lineLimit(1)
+                    MiniPlayerTitle(
+                        text: song.title,
+                        font: AppTheme.Typeface.styled(.app(size: isInline ? 13 : (inSystemAccessory ? 14 : 16)), .semibold),
+                        slides: isInline && player.playWhenReady && !router.nowPlaying.isPresented && !reducedMotion
+                    )
                         .accessibilityIdentifier("miniPlayer.title")
                         .barPlace(\.title)
                     if song.isExplicit == true {
@@ -331,6 +333,100 @@ struct MiniPlayer: View {
         case .none:
             break
         }
+    }
+}
+
+/// The song's name. In the small bar one too long for its room slides to its end and back, so it can be
+/// read whole, then rests; it draws nothing in between, or while the music is paused, the app is away
+/// or the player is open. The slide is that of the small bar in PwEevee's NowPlayingBar.x
+/// (codeboy2012, GPL-3.0).
+private struct MiniPlayerTitle: View {
+    let text: String
+    let font: Font
+    let slides: Bool
+
+    private static let pointsPerSecond: Double = 32
+    private static let pause: Double = 1.4
+    private static let rest: Double = 5
+    /// How far past its end it goes, clear of the bar's soft right edge.
+    private static let clearance: CGFloat = 16
+
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+    @State private var started: Date?
+
+    private var moves: Bool { slides && scenePhase == .active && boxWidth > 0 && textWidth > boxWidth + 0.5 }
+
+    private struct Run: Equatable {
+        let text: String
+        let moves: Bool
+        let travel: CGFloat
+    }
+
+    var body: some View {
+        let moves = self.moves
+        let travel = max(textWidth - boxWidth, 0) + Self.clearance
+        let run = Double(travel) / Self.pointsPerSecond
+        Text(text)
+            .font(font)
+            .lineLimit(1)
+            .opacity(moves ? 0 : 1)
+            .overlay(alignment: .leading) {
+                if moves {
+                    TimelineView(.animation(minimumInterval: 1.0 / 60, paused: started == nil)) { context in
+                        let elapsed = started.map { context.date.timeIntervalSince($0) } ?? 0
+                        let moved = travel * Self.way(elapsed, run: run)
+                        Text(text)
+                            .font(font)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .offset(x: -moved)
+                            .frame(width: boxWidth, alignment: .leading)
+                            .mask {
+                                HStack(spacing: 0) {
+                                    LinearGradient(colors: [.black.opacity(Double(1 - min(moved / 10, 1))), .black],
+                                                   startPoint: .leading, endPoint: .trailing)
+                                        .frame(width: 8)
+                                    Rectangle().fill(.black)
+                                }
+                            }
+                    }
+                    .accessibilityHidden(true)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { boxWidth = $0 }
+            .background {
+                Text(text).font(font).lineLimit(1).fixedSize().hidden().allowsHitTesting(false).accessibilityHidden(true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { textWidth = $0 }
+            }
+            .accessibilityRepresentation { Text(text) }
+            .task(id: Run(text: text, moves: moves, travel: travel)) {
+                started = nil
+                guard moves else { return }
+                TrackLog.d("Player", "small mini player: '\(text)' is too long for its room and slides", about: nil)
+                do {
+                    try await Task.sleep(for: .seconds(Self.pause))
+                    while true {
+                        started = Date()
+                        try await Task.sleep(for: .seconds(run * 2 + Self.pause))
+                        started = nil
+                        try await Task.sleep(for: .seconds(Self.rest))
+                    }
+                } catch {
+                    // Another name or size, or nothing to slide: the next run starts over.
+                }
+            }
+    }
+
+    /// How much of the way it has gone, 0 to 1: there, a pause, and back.
+    private static func way(_ elapsed: Double, run: Double) -> CGFloat {
+        guard run > 0 else { return 0 }
+        func eased(_ value: Double) -> CGFloat {
+            let share = min(max(value, 0), 1)
+            return CGFloat(share * share * (3 - 2 * share))
+        }
+        return elapsed < run + pause ? eased(elapsed / run) : 1 - eased((elapsed - run - pause) / run)
     }
 }
 
