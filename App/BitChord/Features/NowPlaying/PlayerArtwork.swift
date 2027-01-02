@@ -228,6 +228,9 @@ struct PlayerHeroBanner: View {
                 if melts { MeltingCover(image: image) } else { SmoothCover(image: image) }
             }
             .overlay {
+                if melts { DockSharpCover(image: image) }
+            }
+            .overlay {
                 if let canvas {
                     PlayerCanvasView(
                         canvas: canvas,

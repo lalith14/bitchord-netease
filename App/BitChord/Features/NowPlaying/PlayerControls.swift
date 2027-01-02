@@ -187,6 +187,7 @@ struct PlayerScrubberView: View {
                 player.seek(to: min(target, duration))
             }
             .accessibilityIdentifier("nowPlaying.scrubber")
+            .dockPiece()
             ZStack {
                 HStack {
                     Text(labels.elapsed)
@@ -196,8 +197,10 @@ struct PlayerScrubberView: View {
                 .font(.app(size: 11).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.7))
                 .accessibilityHidden(true)
+                .dockPiece()
                 PlayerAudioLine(song: player.currentSong, line: audioLine, onTap: onAudioLine)
                     .padding(.horizontal, 44)
+                    .dockFlight(.audio, font: 11)
             }
             .frame(height: 17)
             .offset(y: -9)
@@ -356,6 +359,7 @@ struct PlayerTransportRow: View {
             .opacity(previousEnabled ? 1 : 0.3)
             .accessibilityLabel(L10n.widgetPrevious)
             .accessibilityIdentifier("nowPlaying.previous")
+            .dockPiece()
             Spacer(minLength: 0)
             ZStack {
                 if isLoading {
@@ -375,6 +379,7 @@ struct PlayerTransportRow: View {
                 }
             }
             .frame(width: touch, height: touch)
+            .dockFlight(.play, font: play)
             Spacer(minLength: 0)
             Button {
                 Haptics.shared.play(.skipNext)
@@ -389,6 +394,7 @@ struct PlayerTransportRow: View {
             .opacity(nextEnabled ? 1 : 0.3)
             .accessibilityLabel(L10n.widgetNext)
             .accessibilityIdentifier("nowPlaying.next")
+            .dockFlight(.next, font: skip)
             Spacer(minLength: 0)
             if let flanks {
                 flankButton(on: flanks.repeatMode != .off, label: PlayerRepeatText.label(flanks.repeatMode),
@@ -435,6 +441,7 @@ extension PlayerTransportRow {
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
         .animation(.easeOut(duration: 0.2), value: on)
+        .dockPiece()
     }
 }
 

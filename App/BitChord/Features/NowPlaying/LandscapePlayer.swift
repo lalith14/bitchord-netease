@@ -116,6 +116,7 @@ struct LandscapePlayer: View {
                 .ignoresSafeArea()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { router.nowPlaying.opensAsCard = false }
         .overlayPreferenceValue(ArtworkSlotKey.self) { slots in
             artworkOverlay(slots)
         }

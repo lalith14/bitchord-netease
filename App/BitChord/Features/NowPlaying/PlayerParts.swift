@@ -140,6 +140,7 @@ struct PlayerCredits: View {
                         guard let videoId = findingAlbum else { return }
                         await findAlbum(of: videoId)
                     }
+                    .dockFlight(.title, font: compact ? 17 : 23 * controlScale)
                 HStack(spacing: 6) {
                     if song.isExplicit == true {
                         Image(systemName: AppSymbol.explicit)
@@ -147,6 +148,7 @@ struct PlayerCredits: View {
                             .foregroundStyle(.white.opacity(0.66))
                             .fixedSize()
                             .accessibilityHidden(true)
+                            .dockPiece()
                     }
                     PlayerMarqueeText(
                         text: song.artist, font: artistFont,
@@ -154,6 +156,7 @@ struct PlayerCredits: View {
                         startDelay: titleOverflowing ? PlayerMarqueeText.artistStagger : 0,
                         credits: PlayerArtistSegment.line(for: song), onArtist: openArtist
                     )
+                    .dockFlight(.artist, font: compact ? 14 : 15 * controlScale)
                 }
                 .task(id: pendingArtist) {
                     guard let name = pendingArtist else { return }
@@ -180,6 +183,7 @@ struct PlayerCredits: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(liked ? L10n.removeFromLiked : L10n.like)
                 .accessibilityIdentifier("nowPlaying.like")
+                .dockPiece()
             }
             if showsMenu { PlayerMenuButton(model: model, size: 34) }
         }
@@ -372,6 +376,7 @@ struct PlayerDeck: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 4)
                     .accessibilityIdentifier("nowPlaying.restriction")
+                    .dockPiece()
             }
             PlayerScrubberView(
                 scrub: model.scrub, loading: player.isSwappingVersion,
@@ -384,6 +389,7 @@ struct PlayerDeck: View {
                 Spacer().frame(height: 21)
                 PlayerActions(song: song, model: model)
                     .padding(.horizontal, 37)
+                    .dockPiece()
             } else {
                 Spacer().frame(height: compact ? 0 : 12)
                 if settings.hideVolumeBar {

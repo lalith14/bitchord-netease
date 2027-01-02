@@ -77,6 +77,7 @@ struct MiniPlayer: View {
                 .opacity(router.nowPlaying.coversMiniArt ? 0 : 1)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
                     router.nowPlaying.reportMiniArt(MiniArt(rect: rect, corner: artCorner), on: tab)
+                    router.nowPlaying.reportBar { $0.cover = rect }
                 }
 
             VStack(alignment: .leading, spacing: 1) {
@@ -85,18 +86,20 @@ struct MiniPlayer: View {
                         .font(AppTheme.Typeface.styled(.app(size: isInline ? 13 : (inSystemAccessory ? 14 : 16)), .semibold))
                         .lineLimit(1)
                         .accessibilityIdentifier("miniPlayer.title")
+                        .barPlace(\.title)
                     if song.isExplicit == true {
                         Image(systemName: AppSymbol.explicit).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 HStack(spacing: 5) {
-                    MiniPlayerQuality(isInline: isInline)
+                    MiniPlayerQuality(isInline: isInline, places: true)
                         .layoutPriority(1)
                     Text(song.artist)
                         .font(isInline ? .app(size: 12) : (inSystemAccessory ? .app(size: 12.5) : AppTheme.Typeface.bodySmall))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .accessibilityIdentifier("miniPlayer.artist")
+                        .barPlace(\.artist)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -104,8 +107,10 @@ struct MiniPlayer: View {
             .offset(x: dragOffset * 0.35)
 
             playPauseButton
+                .barPlace(\.play)
             if !isInline {
                 nextButton
+                    .barPlace(\.next)
             }
         }
         .padding(.leading, leadingPad)
@@ -119,6 +124,17 @@ struct MiniPlayer: View {
             }
         }
         .contentShape(shape)
+        .barPlace(\.rect)
+        .onChange(of: BarLook(inline: isInline, accessory: inSystemAccessory, shade: solidShade), initial: true) { _, look in
+            router.nowPlaying.reportBar {
+                $0.inline = look.inline
+                $0.shade = look.shade
+                $0.coverCorner = artCorner
+                $0.titleSize = look.inline ? 13 : (look.accessory ? 14 : 16)
+                $0.artistSize = look.inline ? 12 : (look.accessory ? 12.5 : 14)
+                $0.playSize = look.inline ? 18 : 22
+            }
+        }
         .onTapGesture {
             // Deliberately silent (Android): the sheet rising is its own confirmation.
             router.nowPlaying.open()
@@ -165,6 +181,18 @@ struct MiniPlayer: View {
                     .frame(maxWidth: AppTheme.floatingBarMaxWidth)
             }
         }
+    }
+
+    /// How dark the bar's one solid colour is; nil for glass and in the light theme.
+    private var solidShade: Double? {
+        guard glass.solid, colorScheme == .dark else { return nil }
+        return settings.oledBlack(in: colorScheme) ? 0 : 28.0 / 255
+    }
+
+    private struct BarLook: Equatable {
+        let inline: Bool
+        let accessory: Bool
+        let shade: Double?
     }
 
     @ViewBuilder
@@ -307,8 +335,11 @@ struct MiniPlayer: View {
 }
 
 /// Leave room for the artist when the system collapses the accessory or a translation runs long.
-private struct MiniPlayerQuality: View {
+struct MiniPlayerQuality: View {
     let isInline: Bool
+    /// The one in the bar, which says where it is; the open player draws another on its way down.
+    var places = false
+    @Environment(AppRouter.self) private var router
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
 
@@ -331,6 +362,12 @@ private struct MiniPlayerQuality: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(badge.playerLabel)
             .accessibilityIdentifier("miniPlayer.quality")
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
+                if places { router.nowPlaying.reportBar { $0.badge = rect } }
+            }
+            .onDisappear {
+                if places { router.nowPlaying.reportBar { $0.badge = .zero } }
+            }
         }
     }
 }
@@ -347,7 +384,21 @@ struct MiniPlayerAccessoryHost: View {
     }
 }
 
+/// Tells the player where one piece of the bar is, for the card that opens out of it.
+private struct BarPlace: ViewModifier {
+    let piece: WritableKeyPath<MiniBar, CGRect>
+    @Environment(AppRouter.self) private var router
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
+            router.nowPlaying.reportBar { $0[keyPath: piece] = rect }
+        }
+    }
+}
+
 private extension View {
+    func barPlace(_ piece: WritableKeyPath<MiniBar, CGRect>) -> some View { modifier(BarPlace(piece: piece)) }
+
     @ViewBuilder
     func trailingEdgeFade(active: Bool) -> some View {
         if active {

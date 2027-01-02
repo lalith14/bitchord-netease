@@ -390,6 +390,7 @@ private struct PortraitPlayer: View {
         let deckShown = model.panes.deckShown(picking: lyricsShare?.picking ?? false)
         ZStack(alignment: .top) {
             backdrop(main: main, hero: hero)
+                .dockMelt()
                 .dockFade()
             if hero, heroHeight > 0 {
                 PlayerHeroBanner(
@@ -423,6 +424,7 @@ private struct PortraitPlayer: View {
                 .zIndex(router.nowPlaying.bannerOverPlayer ? 3 : 1)
             }
             topScrim(main: main, hero: hero)
+                .dockPiece()
                 .dockFade()
                 .zIndex(2)
             VStack(spacing: 0) {
@@ -434,6 +436,7 @@ private struct PortraitPlayer: View {
                     onClose: { router.nowPlaying.close() }
                 )
                 .gesture(dismissDrag)
+                .dockPiece()
                 Group {
                     if main {
                         mainBlock(hero: hero)
@@ -481,6 +484,12 @@ private struct PortraitPlayer: View {
         // The one real artwork, drawn over the faded player and placed by the dock.
         .overlayPreferenceValue(ArtworkSlotKey.self) { slots in
             artworkOverlay(slots, main: main, hero: hero)
+        }
+        .overlay { DockStandIns(controlsAway: !deckShown && !deckMounted) }
+        .dockCard()
+        .onChange(of: layoutDirection, initial: true) { _, direction in
+            router.nowPlaying.opensAsCard = fillsWindow && direction == .leftToRight
+                && UIDevice.current.userInterfaceIdiom == .phone
         }
         .onChange(of: heroMode, initial: true) { _, now in
             router.nowPlaying.reportBanner(now)
@@ -585,7 +594,8 @@ private struct PortraitPlayer: View {
                 screen: screen,
                 hero: main && hero,
                 sharpCover: lyrics && !blurs && !style.moves,
-                moving: moves,
+                // Held still on the way between the mini player and here.
+                moving: moves && !router.nowPlaying.isMoving,
                 bass: hearsBass
                     ? BassBeatFeed(listen: { player.setBassListening($0) }, latest: { player.latestBassEvent })
                     : nil,
@@ -630,6 +640,7 @@ private struct PortraitPlayer: View {
 
     /// One line per song and style: what was behind the player, and what it was made of.
     private func logBackground(_ made: CoverBackdrop, ms: Int64) {
+        router.nowPlaying.ground = made.ground
         let style = settings.playerBackground
         let key = "\(song.videoId)|\(style.rawValue)"
         guard Self.loggedBackground != key else { return }
@@ -695,6 +706,7 @@ private struct PortraitPlayer: View {
                     withAnimation(NowPlayingMotion.collapse) { model.panes.openLyrics() }
                 }
                 .frame(height: lined ? PlayerLyricStrip.height : 0)
+                .dockPiece()
                 .padding(.horizontal, -Self.coverBleed)
                 Color.clear.frame(height: lined ? spare * 0.36 : 0)
                 PlayerCredits(song: song, model: model)
@@ -750,6 +762,11 @@ private struct PortraitPlayer: View {
             if let slot = slots.last(where: { $0.surface == surface }) {
                 let rect = proxy[slot.bounds]
                 let image = artworkImage
+                let origin = proxy.frame(in: .global).origin
+                let landing = main && hero
+                    ? DockLanding(rect: CGRect(x: 0, y: 0, width: size.width, height: heroHeight(clip: model.canvas.rendered
+                        && settings.playerBackground == .animated && model.canvas.canvas != nil)), hero: true)
+                    : DockLanding(rect: rect.offsetBy(dx: origin.x, dy: origin.y), hero: false)
                 let pose = main && !hero ? ArtworkPose(
                     scale: PlayerArtworkPose.portraitScale(isPlaying: player.playWhenReady),
                     offset: CGSize(width: PlayerSkipSwipe.artworkOffset(translation: model.swipeTranslation), height: -model.queuePull * 36)
@@ -781,6 +798,7 @@ private struct PortraitPlayer: View {
                         visible: main
                     )
                 }
+                .onChange(of: landing, initial: true) { _, now in router.nowPlaying.landing = now }
             }
         }
     }
@@ -843,6 +861,7 @@ private struct PortraitPlayer: View {
             // bleedHorizontally), and a clip at the column cut the lit line's glow — and any
             // letter reaching past the edge — off on the left.
             .mask { Rectangle().padding(.horizontal, -NowPlayingLayout.gutter) }
+            .dockPiece(.panel)
             .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.25)))
         }
         .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.26).delay(0.08)),

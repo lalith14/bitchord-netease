@@ -163,8 +163,8 @@ SOFTWARE.
 **[PwEevee](https://github.com/codeboy2012/PwEevee) by codeboy2012 and [spoti.pw](https://github.com/skopevoj/spoti.pw) by skopevoj (release 0.21.1)**
 
 - Licence: GPL-3.0
-- Used in: `App/BitChord/Features/NowPlaying/CoverReading.swift` and `MovingBackdrops.swift`
-- The player's Still, Colors, Fluid and Fill backgrounds are ported from their `SGRPalette.m`, `SGRFlow.m`, `SGRFluid.m` and `SGRField.m`.
+- Used in: `App/BitChord/Features/NowPlaying/CoverReading.swift`, `MovingBackdrops.swift` and `PlayerMorph.swift`
+- The player's Still, Colors, Fluid and Fill backgrounds are ported from their `SGRPalette.m`, `SGRFlow.m`, `SGRFluid.m` and `SGRField.m`, and the card it opens and closes as from their `PlayerMorph.x`.
 
 ## Other bundled content
 

@@ -22,6 +22,9 @@ struct DockFrame: Equatable {
     /// How strong the top edge's dissolve is this frame, 0 to 1. Built by the dock; see
     /// ``PlayerDock/edgeShare``.
     var edgeShare: CGFloat = 0
+    /// The card this frame, when the player opens as one (``DockMorph``). Nil at rest, and where it
+    /// slides instead: sideways, on iPad, under Reduce animation.
+    var morph: DockMorph?
 
     /// What the artwork and the fade read: held at 1 while not docking (Android's `dockT`).
     var t: CGFloat { docks ? fraction : 1 }
@@ -29,16 +32,16 @@ struct DockFrame: Equatable {
     /// player the player is invisible (fade 0), so it stays laid out on screen instead: a view
     /// parked below the window gets no geometry updates, and its first layout was the one the
     /// whole flight landed on (verify 53 and 57).
-    var stageOffset: CGFloat { docks && fraction == 0 ? 0 : (1 - fraction) * travel }
+    var stageOffset: CGFloat { morph != nil || (docks && fraction == 0) ? 0 : (1 - fraction) * travel }
     /// Never quite 0: a view at opacity 0 is dropped from the render tree and stops reporting its
     /// geometry, so a player docked on the mini player would keep its first layout (Android's 1/255).
-    var fade: Double { max(Double(PlayerDockMotion.fade(t)), 1.0 / 255) }
+    var fade: Double { morph != nil ? 1 : max(Double(PlayerDockMotion.fade(t)), 1.0 / 255) }
     var scrim: Double { PlayerDockMotion.scrimAlpha * Double(fraction) }
     /// How deep the sheet's top edge has dissolved this frame, in points: up as soon as it moves,
     /// clear as it lands. 0 when not docking (Reduce animation, nothing to dock into).
-    var edge: CGFloat { docks ? edgeShare * PlayerDockMotion.edgeBand(travel: travel) : 0 }
+    var edge: CGFloat { docks && morph == nil ? edgeShare * PlayerDockMotion.edgeBand(travel: travel) : 0 }
     /// `edge` as a share of the band at full strength: 0 to 1.
-    var edgeStrength: CGFloat { docks ? edgeShare : 0 }
+    var edgeStrength: CGFloat { docks && morph == nil ? edgeShare : 0 }
     /// The nerd stats are drawn at the artwork's open place, not flown with it, so while the
     /// artwork is in flight to the mini cover they hang in the air: shown only at rest. Not
     /// docking, the stats ride the stage with the artwork.
@@ -55,6 +58,18 @@ struct DockFrame: Equatable {
                 shadow: shape.castsShadow && !shape.dissolves ? 1 : 0,
                 dissolve: shape.dissolves ? 1 : 0,
                 scale: pose.scale, offset: pose.offset
+            )
+        }
+        if let morph {
+            let hero = shape.dissolves
+            return ArtworkPlacement(
+                rect: morph.place(open, hero: hero),
+                corner: hero ? morph.heroCorner : DockMorph.lerp(morph.bar.coverCorner, shape.corner, t),
+                shadow: !hero && shape.castsShadow ? t : 0,
+                dissolve: hero ? morph.heroFoot : 0,
+                side: hero ? morph.heroSide : 0,
+                scale: 1 - t + pose.scale * t,
+                offset: CGSize(width: pose.offset.width * t, height: pose.offset.height * t)
             )
         }
         let shown = shape.dissolves ? t : 0
@@ -104,6 +119,8 @@ struct ArtworkPlacement: Equatable {
     var shadow: CGFloat
     /// Share of the banner's gradient foot; 0 is a hard edge.
     var dissolve: CGFloat
+    /// How far the right edge melts away; only on a card, as the picture comes loose from its side.
+    var side: CGFloat = 0
     var scale: CGFloat
     var offset: CGSize
 }
@@ -263,6 +280,20 @@ final class PlayerDock {
     private(set) var bannerOverPlayer = false
     /// Window height, written by RootTabView only.
     var travel: CGFloat = 0
+    /// Window width, written by RootTabView only.
+    var span: CGFloat = 0
+    /// The layout on screen can open as a card: the upright one on a phone. Written by the two layouts.
+    var opensAsCard = false
+    /// The mini player's pieces as last placed.
+    private(set) var bar = MiniBar()
+    /// Where the cover stands in the open player, and the colour a picture across the top ends in.
+    @ObservationIgnored var landing: DockLanding?
+    @ObservationIgnored var ground: CoverTone?
+    @ObservationIgnored var audioPlace: CGRect?
+    /// How the trip under way is drawn, for the log.
+    @ObservationIgnored private var drawnAs = ""
+    /// The player opens and closes as one card with the mini player.
+    private var cards: Bool { opensAsCard && bar.complete && span > 0 && travel > 0 }
     /// Pulls from the mini player are on (off under Reduce animation, or before a window is measured).
     var allowsPull: Bool { travel > 0 && !reduced() }
 
@@ -335,9 +366,39 @@ final class PlayerDock {
     }
 
     func frame(miniOn tab: AppTab) -> DockFrame {
-        let mini = miniArt[tab]
+        let mini = miniArt[tab] ?? (bar.complete ? MiniArt(rect: bar.cover, corner: bar.coverCorner) : nil)
+        let docks = isPresented && mini != nil && !reduced()
+        let morph = docks && cards && fraction < 1 ? card() : nil
+        if fraction > 0, fraction < 1 { noteTrip(morph, docks: docks) }
         return DockFrame(fraction: fraction, travel: travel, mini: mini,
-                         docks: isPresented && mini != nil && !reduced(), edgeShare: edgeShare)
+                         docks: docks, edgeShare: edgeShare, morph: morph)
+    }
+
+    private func card() -> DockMorph {
+        // Until the player has placed its cover, where it usually stands.
+        let usual = DockLanding(rect: CGRect(x: 24, y: travel * 0.16, width: span - 48, height: span - 48), hero: false)
+        return DockMorph(t: fraction, size: CGSize(width: span, height: travel), bar: bar,
+                         landing: landing ?? usual, ground: ground, audio: audioPlace)
+    }
+
+    private func noteTrip(_ morph: DockMorph?, docks: Bool) {
+        if let morph {
+            let style = AppSettings.shared.playerBackground.rawValue
+            drawnAs = "as a card (\(style), \(morph.landing.hero ? "picture across the top" : "square cover"), "
+                + "\(morph.bar.inline ? "small bar by the icons" : "full bar"), "
+                + "badge \(morph.bar.badge.width > 1 ? "merges" : "not shown"))"
+        } else if docks {
+            drawnAs = opensAsCard ? "as a slide (the mini player was not measured)" : "as a slide (not the upright phone layout)"
+        } else {
+            drawnAs = "as a plain slide"
+        }
+    }
+
+    /// The mini player says where its pieces are.
+    func reportBar(_ change: (inout MiniBar) -> Void) {
+        var next = bar
+        change(&next)
+        if next != bar { bar = next }
     }
 
     /// How far along the whole trip the player is, by the way it is heading: the fraction going
@@ -511,6 +572,7 @@ final class PlayerDock {
         if opened, let askedToOpen {
             line += "; it set off \(max(0, TrackLog.ms(since: askedToOpen) - Int64((seconds * 1_000).rounded()))) ms after the tap"
         }
+        if !drawnAs.isEmpty { line += "; drawn \(drawnAs)" }
         askedToOpen = nil
         TrackLog.d("Player", line, about: nil)
     }
@@ -595,9 +657,10 @@ final class PlayerDock {
     private func refreshFlags() {
         let calm = reduced()
         let moving = isPresented && fraction < 1 && !calm && !miniArt.isEmpty
-        let covers = isPresented && attached && !calm && fraction > 0
+        // A card that fades in over a glass bar leaves the bar its cover until it hides it.
+        let covers = isPresented && attached && !calm && fraction > (cards && bar.shade == nil ? 0.15 : 0)
         if moving != isMoving { isMoving = moving }
-        let over = moving && fraction <= PlayerDockMotion.fadeLead
+        let over = moving && fraction <= PlayerDockMotion.fadeLead && !cards
         if over != bannerOverPlayer { bannerOverPlayer = over }
         // Not moving, nothing is latched: the next trip locks in what the player shows when it
         // starts (see ``reportBanner(_:)``). Kept, a banner that settled mid-open was still latched
@@ -719,7 +782,8 @@ private struct DockClipFade: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        content.opacity(max(Double(PlayerDockMotion.clipFade(router.dockFrame.t)), 1.0 / 255))
+        let frame = router.dockFrame
+        content.opacity(frame.morph?.clipOpacity ?? max(Double(PlayerDockMotion.clipFade(frame.t)), 1.0 / 255))
     }
 }
 
@@ -776,7 +840,7 @@ private struct Docked: ViewModifier {
                 #if DEBUG
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dock.probeShown[shape.role] = $0 }
                 #endif
-                .modifier(BannerDissolve(fraction: shape.fadeFraction, between: shape.fadeBetween, share: shape.dissolves ? placed.dissolve : nil))
+                .modifier(BannerDissolve(fraction: shape.fadeFraction, between: shape.fadeBetween, share: shape.dissolves ? placed.dissolve : nil, side: placed.side))
                 .clipShape(RoundedRectangle(cornerRadius: placed.corner, style: .continuous))
                 .shadow(color: .black.opacity(0.35 * placed.shadow), radius: 14 * placed.shadow, y: 8 * placed.shadow)
                 .animation(.easeOut(duration: 0.25), value: shape.castsShadow)
@@ -806,6 +870,7 @@ private struct BannerDissolve: ViewModifier {
     let fraction: CGFloat
     var between: ClosedRange<CGFloat>?
     let share: CGFloat?
+    var side: CGFloat = 0
 
     /// The mask's stops from opaque to `1 − share`.
     private func stops(_ share: CGFloat) -> [Gradient.Stop] {
@@ -832,6 +897,16 @@ private struct BannerDissolve: ViewModifier {
         if let share {
             content.mask(
                 LinearGradient(stops: stops(share), startPoint: .top, endPoint: .bottom)
+                    .mask {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: 1 - 0.34 * side),
+                                .init(color: .black.opacity(Double(1 - side)), location: 1),
+                            ],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                    }
             )
         } else {
             content
