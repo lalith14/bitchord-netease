@@ -150,6 +150,7 @@ struct PlayerScrubberView: View {
     var onAudioLine: () -> Void = {}
 
     @Environment(PlayerController.self) private var player
+    @State private var feel = ScrubFeel()
 
     var body: some View {
         let length = player.duration
@@ -164,12 +165,14 @@ struct PlayerScrubberView: View {
         VStack(spacing: 0) {
             PlayerThinSlider(
                 value: shown,
-                onChange: { scrub.drag(to: $0) },
+                onChange: {
+                    let began = !scrub.scrubbing
+                    scrub.drag(to: $0)
+                    feel.move(to: scrub.value, began: began)
+                },
                 onEnd: {
-                    // On release only: ticking the whole way along the bar turns a scrub into a
-                    // rattle, and the beat that matters is where the playhead landed.
                     let fraction = scrub.release()
-                    Haptics.shared.play(.select)
+                    feel.release(at: fraction, about: player.currentSong?.videoId)
                     player.seek(to: fraction * max(player.duration, 0))
                 },
                 onCancel: { scrub.cancel() },
@@ -211,6 +214,51 @@ struct PlayerScrubberView: View {
         .onChange(of: player.currentSong.map { "\($0.id)|\($0.videoId)" } ?? "") {
             scrub.trackDidChange()
         }
+    }
+}
+
+/// What a drag along the seek bar feels like: a tap as the finger takes it, a tick at every tenth of
+/// the song, a bump at each end and a soft tap as it lets go. The steps are those of PwEevee's
+/// ControlHaptics.x (codeboy2012, GPL-3.0).
+@MainActor
+private final class ScrubFeel {
+    /// This close to an end is the end, as a share of the song.
+    private static let edge = 0.005
+    /// How far past a tenth the finger has to be, so one resting on it doesn't rattle.
+    private static let slack = 0.004
+
+    private var tenth = 0
+    private var atEdge = false
+    private var ticks = 0
+
+    private static func part(_ fraction: Double) -> Int { Int(min(max(fraction, 0), 0.9999) * 10) }
+
+    func move(to fraction: Double, began: Bool) {
+        let edge = fraction <= Self.edge || fraction >= 1 - Self.edge
+        if began {
+            tenth = Self.part(fraction)
+            atEdge = edge
+            ticks = 0
+            Haptics.shared.play(.scrubGrab)
+            return
+        }
+        if edge {
+            if !atEdge { Haptics.shared.play(.scrubEdge) }
+            atEdge = true
+            tenth = Self.part(fraction)
+            return
+        }
+        atEdge = false
+        let now = Self.part(fraction)
+        guard now != tenth, abs(fraction - Double(max(now, tenth)) / 10) >= Self.slack else { return }
+        tenth = now
+        ticks += 1
+        Haptics.shared.play(.tick)
+    }
+
+    func release(at fraction: Double, about videoId: String?) {
+        Haptics.shared.play(.scrubRelease)
+        TrackLog.d("Player", "seek bar let go at \(Int((fraction * 100).rounded()))% of the song after \(ticks) ticks", about: videoId)
     }
 }
 

@@ -164,7 +164,7 @@ SOFTWARE.
 
 - Licence: GPL-3.0
 - Used in: `App/BitChord/Features/NowPlaying/CoverReading.swift`, `MovingBackdrops.swift` and `PlayerMorph.swift`
-- The player's Still, Colors, Fluid and Fill backgrounds are ported from their `SGRPalette.m`, `SGRFlow.m`, `SGRFluid.m` and `SGRField.m`, and the card it opens and closes as from their `PlayerMorph.x`.
+- The player's Still, Colors, Fluid and Fill backgrounds are ported from their `SGRPalette.m`, `SGRFlow.m`, `SGRFluid.m` and `SGRField.m`, and the card it opens and closes as from their `PlayerMorph.x`. The feel of the seek bar, the lyrics' arrival and the small mini player's sliding name follow PwEevee's `ControlHaptics.x`, `PlayerLyrics.x` and `NowPlayingBar.x` (`PlayerControls.swift`, `NowPlayingScreen.swift`, `MiniPlayer.swift`).
 
 ## Other bundled content
 

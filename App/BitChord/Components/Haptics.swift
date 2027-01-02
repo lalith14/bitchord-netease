@@ -30,6 +30,10 @@ enum Haptic: String, CaseIterable, Hashable {
     case pause
     /// Something growing to fill the screen (the mini player opening Now Playing).
     case expand
+    /// A finger takes the seek bar, reaches either end of it, and lets it go.
+    case scrubGrab
+    case scrubEdge
+    case scrubRelease
 
     /// One beat of a pattern: its feel and its delay after the previous beat.
     struct Beat: Hashable {
@@ -54,6 +58,9 @@ enum Haptic: String, CaseIterable, Hashable {
         case .resume: return [Beat(style: .soft, intensity: 0.5, delay: 0), Beat(style: .medium, intensity: 0.9, delay: 0.04)]
         case .pause: return [Beat(style: .medium, intensity: 0.9, delay: 0), Beat(style: .soft, intensity: 0.4, delay: 0.04)]
         case .expand: return [Beat(style: .soft, intensity: 0.6, delay: 0), Beat(style: .soft, intensity: 0.8, delay: 0.05)]
+        case .scrubGrab: return [Beat(style: .light, intensity: 0.7, delay: 0)]
+        case .scrubEdge: return [Beat(style: .rigid, intensity: 0.6, delay: 0)]
+        case .scrubRelease: return [Beat(style: .soft, intensity: 0.8, delay: 0)]
         case .slam: return [Beat(style: .heavy, intensity: 1.0, delay: 0)]
         }
     }

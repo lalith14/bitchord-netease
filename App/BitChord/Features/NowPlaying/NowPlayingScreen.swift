@@ -784,7 +784,8 @@ private struct PortraitPlayer: View {
                             onCanvasRendered: { model.canvas.rendered = $0 }
                         )
                         .docked(open: rect, shape: ArtworkShape(corner: main ? 12 : 6, castsShadow: image != nil), pose: pose)
-                        .animation(reduceAnimation ? nil : .spring(response: 0.55, dampingFraction: 0.62), value: player.playWhenReady)
+                        // Chroma's: it settles without going past.
+                        .animation(reduceAnimation ? nil : .spring(response: 0.31, dampingFraction: 1), value: player.playWhenReady)
                         .transition(.opacity)
                         .allowsHitTesting(false)
                         // It is floating over the darkened player while it is open on its own.
@@ -849,6 +850,9 @@ private struct PortraitPlayer: View {
                     // panel the defaults, controls always up, as Android's side panel does.
                     LyricsPanel()
                         .environment(\.lyricsPanelChrome, model.lyricsPanelChrome)
+                        .modifier(LyricsArrival())
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeInOut(duration: 0.3).delay(0.12)),
+                                                removal: .opacity.animation(.easeInOut(duration: 0.16))))
                 } else {
                     QueuePanel()
                         .padding(.top, 8)
@@ -880,6 +884,7 @@ private struct PortraitPlayer: View {
                 }
                 switch dragAxis {
                 case .horizontal:
+                    tickAtSkip(from: model.swipeTranslation, to: value.translation.width)
                     model.swipeTranslation = value.translation.width
                 case .vertical:
                     if value.translation.height > 0 {
@@ -944,6 +949,23 @@ private struct PortraitPlayer: View {
         max(sleeveFrame.height - NowPlayingLayout.thumbSize, 1)
     }
 
+    /// A tick as the finger passes the point where letting go skips, and again on its way back.
+    private func tickAtSkip(from: CGFloat, to: CGFloat) {
+        func skips(_ translation: CGFloat) -> Bool {
+            switch PlayerSkipSwipe.outcome(translation: translation, controlsLocked: player.controlsLocked,
+                                           rightToLeft: layoutDirection == .rightToLeft) {
+            case .next: return player.hasNext
+            case .previous: return player.hasPrevious
+            case .blocked, .none: return false
+            }
+        }
+        let now = skips(to)
+        guard now != skips(from) else { return }
+        Haptics.shared.play(.tick)
+        TrackLog.d("Player", now ? "cover swipe: far enough to skip, ticked" : "cover swipe: back again, letting go stays here",
+                   about: song.videoId)
+    }
+
     private func endSwipe(_ translation: CGFloat) {
         switch PlayerSkipSwipe.outcome(translation: translation, controlsLocked: player.controlsLocked, rightToLeft: layoutDirection == .rightToLeft) {
         case .next:
@@ -996,6 +1018,28 @@ private extension AnyTransition {
 /// natural height and is drawn from its top, so its top slides down off the foot of the screen
 /// while the panel above takes the freed height in step. A slide alone kept the full height until
 /// the last frame; a slide and a resize as two motions drifted apart.
+/// The lyrics come up from just under full size as the room for them opens, as PwEevee's
+/// PlayerLyrics.x (codeboy2012, GPL-3.0) brings them in. Not when the player itself opens onto them.
+private struct LyricsArrival: ViewModifier {
+    @Environment(AppRouter.self) private var router
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var arrived = false
+
+    func body(content: Content) -> some View {
+        let still = reduceMotion || settings.reduceAnimation
+        content
+            .scaleEffect(arrived || still ? 1 : 0.96)
+            .onAppear {
+                if still || router.nowPlaying.fraction < 1 {
+                    arrived = true
+                } else {
+                    withAnimation(.easeInOut(duration: 0.3).delay(0.12)) { arrived = true }
+                }
+            }
+    }
+}
+
 private struct PlayerDeckReveal: ViewModifier, Animatable {
     var reveal: CGFloat
 
