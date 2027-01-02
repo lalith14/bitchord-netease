@@ -350,6 +350,34 @@ struct CoverBackdrop: @unchecked Sendable {
         return context.makeImage().map { UIImage(cgImage: $0) }
     }
 
+    /// How much wider than the cover's longer side the picture ``glow(_:)`` gives back is drawn.
+    static let glowSpread: CGFloat = 1.8
+
+    /// The cover's own colours as light spilling out from behind it: a small copy, blurred, richer and
+    /// brighter, fading to nothing at the edges. Made once per cover; nothing is blurred while it moves.
+    static func glow(_ cover: CGImage) -> UIImage? {
+        let canvas = 160, lit: CGFloat = 96
+        let longer = CGFloat(max(cover.width, cover.height))
+        guard longer > 0, let context = bitmap(canvas, canvas) else { return nil }
+        let width = CGFloat(cover.width) / longer * lit, height = CGFloat(cover.height) / longer * lit
+        context.interpolationQuality = .medium
+        context.draw(cover, in: CGRect(x: (CGFloat(canvas) - width) / 2, y: (CGFloat(canvas) - height) / 2,
+                                       width: width, height: height))
+        guard let small = context.makeImage() else { return nil }
+        let input = CIImage(cgImage: small)
+        let bright: CGFloat = 1.25
+        let output = input.applyingGaussianBlur(sigma: 9)
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.9])
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: bright, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: bright, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: bright, w: 0),
+            ])
+            .applyingFilter("CIColorClamp")
+        return plainContext.createCGImage(output, from: input.extent, format: .RGBA8, colorSpace: space)
+            .map { UIImage(cgImage: $0) }
+    }
+
     /// A grey strip that lets through nothing above `from` and everything below `to`.
     private static func rising(from: Double, to: Double) -> CGImage? {
         let width = 4, height = 640

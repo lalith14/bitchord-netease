@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 
 /// The cover on its own: tapped in the player, it floats to the middle of a darkened screen, tilts
-/// under the finger with light passing over it as over glass, and goes back with the cross. The
-/// music plays on, and a new song's cover takes its place.
+/// under the finger with light passing over it as over glass and its own colours glowing behind it,
+/// and goes back with the cross. The music plays on, and a new song's cover takes its place.
 struct CoverViewer: View {
     let image: UIImage?
     /// Where the cover stands in the player, which it leaves from and goes back to.
@@ -21,6 +21,8 @@ struct CoverViewer: View {
     @State private var tilt = CGSize.zero
     /// The light's one crossing as the cover opens, 0 to 1.
     @State private var sweep: CGFloat = 0
+    /// The cover's colours, blurred, as they shine out from behind it.
+    @State private var glow: UIImage?
 
     private var still: Bool { systemReduceMotion || settings.reduceAnimation }
 
@@ -63,9 +65,21 @@ struct CoverViewer: View {
             withAnimation(still ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.84)) { shown = true }
             // Nothing leans or shines with Reduce Motion on.
             if !still { withAnimation(.linear(duration: 0.95).delay(0.15)) { sweep = 1 } }
-            TrackLog.d("Player", "cover opened on its own: \(still ? "still, as Reduce Motion is on" : "tilts, with the glass shine")",
+            TrackLog.d("Player", "cover opened on its own: \(still ? "still, as Reduce Motion is on" : "tilts, with the glass shine and the glow")",
                        about: nil)
         }
+        .task(id: image.map(ObjectIdentifier.init)) { await makeGlow() }
+    }
+
+    /// One blur per cover, away from the main thread. The last song's glow stays until this one's is made.
+    private func makeGlow() async {
+        guard let cover = image?.cgImage else { return }
+        let started = ContinuousClock.now
+        let made = await Task.detached(priority: .userInitiated) { CoverBackdrop.glow(cover) }.value
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeInOut(duration: 0.45)) { glow = made }
+        TrackLog.d("Player", made == nil ? "the glow behind the cover could not be made"
+            : "glow behind the cover made in \(TrackLog.ms(since: started)) ms", about: nil)
     }
 
     private func cover(width: CGFloat, height: CGFloat) -> some View {
@@ -76,7 +90,7 @@ struct CoverViewer: View {
                 }
             }
             .frame(width: width, height: height)
-            .modifier(GlassCover(drag: tilt, sweep: sweep, side: max(width, height)))
+            .modifier(GlassCover(drag: tilt, sweep: sweep, side: max(width, height), glow: glow, lit: shown))
             .accessibilityElement()
             .accessibilityLabel("Cover")
             .accessibilityAddTraits(.isImage)
@@ -117,8 +131,9 @@ struct CoverViewer: View {
 }
 
 /// The cover as a pane of glass: one lean toward the finger, never more than ``most`` whichever way
-/// it goes, a slanted band of light that slides across with it, and a thin bright edge on the side
-/// turned to the light. Flat and untouched it shows no band.
+/// it goes, a slanted band of light that slides across with it, a thin bright edge on the side turned
+/// to the light, and its colours glowing behind it, brighter and away from the finger as it leans.
+/// Flat and untouched it shows no band.
 ///
 /// The lean is a single turn. Two on top of each other, one sideways and one up and down, each drew
 /// its own perspective: near a corner they added up and pulled that corner out of shape.
@@ -127,6 +142,9 @@ private struct GlassCover: ViewModifier, Animatable {
     var sweep: CGFloat
     /// The cover's longer side.
     let side: CGFloat
+    let glow: UIImage?
+    /// Off while the cover leaves and returns to its place in the player.
+    let lit: Bool
 
     /// Degrees, and how near the eye is, as measured from Spotify's own cover.
     private static let most: CGFloat = 12
@@ -170,9 +188,30 @@ private struct GlassCover: ViewModifier, Animatable {
             .compositingGroup()
             .clipShape(shape)
             .overlay { shape.strokeBorder(edge(toward: toward, strength: light.strength), lineWidth: 1.6) }
+            .shadow(color: .black.opacity(0.5), radius: 24, x: -x * 14, y: 14 - y * 10)
+            .background { spill(x: x, y: y, lean: lean) }
             .rotation3DEffect(.degrees(Double(Self.most * lean)), axis: (x: -toward.height, y: toward.width, z: 0),
                               perspective: Self.perspective)
-            .shadow(color: .black.opacity(0.5), radius: 24, x: -x * 14, y: 14 - y * 10)
+    }
+
+    private func spill(x: CGFloat, y: CGFloat, lean: CGFloat) -> some View {
+        let span = side * CoverBackdrop.glowSpread
+        let strength = Double(0.62 + 0.38 * min(1, lean * 1.7))
+        return ZStack {
+            if let glow {
+                Image(uiImage: glow)
+                    .resizable()
+                    .id(ObjectIdentifier(glow))
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: span, height: span)
+        .scaleEffect(1.02 + 0.07 * lean)
+        .offset(x: -x * 26, y: 6 - y * 26)
+        .opacity(strength)
+        .opacity(lit ? 1 : 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Where the band is, in points from the middle, and how much of it shows: crossing once as the
