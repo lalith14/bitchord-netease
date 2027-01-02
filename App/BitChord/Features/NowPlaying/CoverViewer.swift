@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 
 /// The cover on its own: tapped in the player, it floats to the middle of a darkened screen, tilts
-/// under the finger, and goes back with a pull down or the cross. The
-/// music plays on, and a new song's cover takes its place.
+/// under the finger with light passing over it as over glass, and goes back with a pull down or the
+/// cross. The music plays on, and a new song's cover takes its place.
 struct CoverViewer: View {
     let image: UIImage?
     /// Where the cover stands in the player, which it leaves from and goes back to.
@@ -19,6 +19,8 @@ struct CoverViewer: View {
     @State private var closing = false
     /// How far the finger has gone, which the cover leans after.
     @State private var tilt = CGSize.zero
+    /// The light's one crossing as the cover opens, 0 to 1.
+    @State private var sweep: CGFloat = 0
     @State private var pull: CGFloat = 0
     /// What the drag under way does: across tilts, down pulls the cover away.
     @State private var pulling: Bool?
@@ -65,6 +67,10 @@ struct CoverViewer: View {
         .accessibilityAction(.escape) { close() }
         .onAppear {
             withAnimation(still ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.84)) { shown = true }
+            // Nothing leans or shines with Reduce Motion on.
+            if !still { withAnimation(.linear(duration: 0.95).delay(0.15)) { sweep = 1 } }
+            TrackLog.d("Player", "cover opened on its own: \(still ? "still, as Reduce Motion is on" : "tilts, with the glass shine")",
+                       about: nil)
         }
     }
 
@@ -76,9 +82,7 @@ struct CoverViewer: View {
                 }
             }
             .frame(width: width, height: height)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .modifier(CoverTilt(drag: tilt))
-            .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
+            .modifier(GlassCover(drag: tilt, sweep: sweep, side: max(width, height)))
             .accessibilityElement()
             .accessibilityLabel("Cover")
             .accessibilityAddTraits(.isImage)
@@ -132,11 +136,17 @@ struct CoverViewer: View {
     }
 }
 
-/// One lean toward the finger, never more than ``most`` whichever way it goes. Two turns on top of
-/// each other, one sideways and one up and down, each drew its own perspective: near a corner they
-/// added up and pulled that corner out of shape.
-private struct CoverTilt: ViewModifier, Animatable {
+/// The cover as a pane of glass: one lean toward the finger, never more than ``most`` whichever way
+/// it goes, a slanted band of light that slides across with it, and a thin bright edge on the side
+/// turned to the light. Flat and untouched it shows no band.
+///
+/// The lean is a single turn. Two on top of each other, one sideways and one up and down, each drew
+/// its own perspective: near a corner they added up and pulled that corner out of shape.
+private struct GlassCover: ViewModifier, Animatable {
     var drag: CGSize
+    var sweep: CGFloat
+    /// The cover's longer side.
+    let side: CGFloat
 
     /// Degrees, and how near the eye is, as measured from Spotify's own cover.
     private static let most: CGFloat = 12
@@ -144,17 +154,80 @@ private struct CoverTilt: ViewModifier, Animatable {
     /// Points of travel that would reach ``most`` if the lean did not ease off on its way there.
     private static let reach: CGFloat = 96
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(drag.width, drag.height) }
-        set { drag = CGSize(width: newValue.first, height: newValue.second) }
+    /// A broad soft band with a narrow one behind it.
+    private static let band: [Gradient.Stop] = [
+        .init(color: .white.opacity(0), location: 0.405),
+        .init(color: .white.opacity(0.10), location: 0.43),
+        .init(color: .white.opacity(0.50), location: 0.47),
+        .init(color: .white.opacity(0.58), location: 0.495),
+        .init(color: .white.opacity(0.34), location: 0.52),
+        .init(color: .white.opacity(0.05), location: 0.54),
+        .init(color: .white.opacity(0), location: 0.55),
+        .init(color: .white.opacity(0), location: 0.565),
+        .init(color: .white.opacity(0.24), location: 0.573),
+        .init(color: .white.opacity(0.24), location: 0.587),
+        .init(color: .white.opacity(0), location: 0.595),
+    ]
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(drag.width, drag.height), sweep) }
+        set {
+            drag = CGSize(width: newValue.first.first, height: newValue.first.second)
+            sweep = newValue.second
+        }
     }
 
     func body(content: Content) -> some View {
         let travel = hypot(drag.width, drag.height)
-        let degrees = Self.most * tanh(travel / Self.reach)
-        // Any axis will do for no lean at all.
-        let axis: (x: CGFloat, y: CGFloat, z: CGFloat) = travel > 0.01
-            ? (x: -drag.height / travel, y: drag.width / travel, z: 0) : (x: 0, y: 1, z: 0)
-        content.rotation3DEffect(.degrees(Double(degrees)), axis: axis, perspective: Self.perspective)
+        let lean = tanh(travel / Self.reach)
+        // Which way it leans; any way will do for no lean at all.
+        let toward = travel > 0.01 ? CGSize(width: drag.width / travel, height: drag.height / travel) : CGSize(width: 1, height: 0)
+        let x = toward.width * lean, y = toward.height * lean
+        let light = self.light(x: x, y: y, lean: lean)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        content
+            .overlay { band(at: light.place, strength: light.strength) }
+            .compositingGroup()
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(edge(toward: toward, strength: light.strength), lineWidth: 1.6) }
+            .rotation3DEffect(.degrees(Double(Self.most * lean)), axis: (x: -toward.height, y: toward.width, z: 0),
+                              perspective: Self.perspective)
+            .shadow(color: .black.opacity(0.5), radius: 24, x: -x * 14, y: 14 - y * 10)
+    }
+
+    /// Where the band is, in points from the middle, and how much of it shows: crossing once as the
+    /// cover opens, then wherever the lean puts it.
+    private func light(x: CGFloat, y: CGFloat, lean: CGFloat) -> (place: CGFloat, strength: Double) {
+        let leaning = min(1, lean * 1.7)
+        let follows = (x * 0.95 + y * 0.4) * 0.42 * side
+        guard sweep > 0, sweep < 1 else { return (follows, Double(leaning)) }
+        let eased = sweep * sweep * (3 - 2 * sweep)
+        let crossing = (eased * 2 - 1) * 1.01 * side
+        let passing = sin(.pi * sweep) * 0.9
+        // A finger that is already tilting the cover takes the band over from the crossing.
+        return (crossing + (follows - crossing) * leaning, Double(max(leaning, passing)))
+    }
+
+    private func band(at place: CGFloat, strength: Double) -> some View {
+        LinearGradient(stops: Self.band, startPoint: UnitPoint(x: -0.1035, y: 0.2559), endPoint: UnitPoint(x: 1.1035, y: 0.7441))
+            .frame(width: side * 2.2, height: side * 2.2)
+            .offset(x: place)
+            .opacity(strength)
+            .blendMode(.screen)
+            .allowsHitTesting(false)
+    }
+
+    private func edge(toward: CGSize, strength: Double) -> LinearGradient {
+        // Faint all round at rest, so the side it is on can change without being seen to.
+        let far = 0.12, near = 0.12 + 0.43 * strength
+        return LinearGradient(
+            stops: [
+                .init(color: .white.opacity(far), location: 0),
+                .init(color: .white.opacity(far), location: 0.35),
+                .init(color: .white.opacity(near), location: 1),
+            ],
+            startPoint: UnitPoint(x: 0.5 + toward.width * 0.5, y: 0.5 + toward.height * 0.5),
+            endPoint: UnitPoint(x: 0.5 - toward.width * 0.5, y: 0.5 - toward.height * 0.5)
+        )
     }
 }
