@@ -386,7 +386,7 @@ final class PlayerDock {
             let style = AppSettings.shared.playerBackground.rawValue
             drawnAs = "as a card (\(style), \(morph.landing.hero ? "picture across the top" : "square cover"), "
                 + "\(morph.bar.inline ? "small bar by the icons" : "full bar"), "
-                + "badge \(morph.bar.badge.width > 1 ? "merges" : "not shown"))"
+                + "badge \(morph.bar.showsBadge ? "merges" : "not shown"))"
         } else if docks {
             drawnAs = opensAsCard ? "as a slide (the mini player was not measured)" : "as a slide (not the upright phone layout)"
         } else {

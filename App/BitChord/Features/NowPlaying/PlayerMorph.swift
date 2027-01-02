@@ -37,6 +37,8 @@ struct MiniBar: Equatable, Sendable {
     /// for a light bar, which the card fades in over instead.
     var shade: Double?
 
+    /// The small bar says nothing about the sound: there the audio line only fades.
+    var showsBadge: Bool { !inline && badge.width > 1 }
     /// Everything the card lands on has been placed.
     var complete: Bool { rect.width > 1 && cover.width > 1 && title.width > 0 && play.width > 1 }
 }
@@ -229,7 +231,7 @@ struct DockMorph: Equatable, Sendable {
 
     /// The middle of the audio line and of the badge it turns into, inside the card.
     private func audioMiddle(open: CGPoint) -> CGPoint {
-        let badge = bar.badge.width > 1 ? bar.badge : bar.artist
+        let badge = bar.showsBadge ? bar.badge : bar.artist
         let start = textX(open: NowPlayingLayout.gutter) + badge.width / 2
         return CGPoint(x: Self.lerp(start, open.x * scale, Self.ramp(0.36, 0.74, t)),
                        y: Self.lerp(badge.midY - bar.rect.minY, open.y, t))
@@ -420,12 +422,14 @@ struct DockStandIns: View {
             let bar = morph.bar
             let shift = CGSize(width: morph.card.minX - bar.rect.minX, height: morph.card.minY - bar.rect.minY)
             ZStack {
-                MiniPlayerQuality(isInline: bar.inline)
-                    .fixedSize()
-                    .scaleEffect(badge.scale)
-                    .blur(radius: badge.blur)
-                    .opacity(badge.opacity)
-                    .position(badge.centre)
+                if bar.showsBadge {
+                    MiniPlayerQuality()
+                        .fixedSize()
+                        .scaleEffect(badge.scale)
+                        .blur(radius: badge.blur)
+                        .opacity(badge.opacity)
+                        .position(badge.centre)
+                }
                 if controlsAway {
                     let shown = 1 - DockMorph.ramp(0.02, 0.35, morph.t)
                     Group {

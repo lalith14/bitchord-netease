@@ -94,8 +94,11 @@ struct MiniPlayer: View {
                     }
                 }
                 HStack(spacing: 5) {
-                    MiniPlayerQuality(isInline: isInline, places: true)
-                        .layoutPriority(1)
+                    // The small bar has room for the name and the artist only.
+                    if !isInline {
+                        MiniPlayerQuality(places: true)
+                            .layoutPriority(1)
+                    }
                     Text(song.artist)
                         .font(isInline ? .app(size: 12) : (inSystemAccessory ? .app(size: 12.5) : AppTheme.Typeface.bodySmall))
                         .foregroundStyle(.secondary)
@@ -430,9 +433,8 @@ private struct MiniPlayerTitle: View {
     }
 }
 
-/// Leave room for the artist when the system collapses the accessory or a translation runs long.
+/// What is playing, in the full bar only. Leaves room for the artist when a translation runs long.
 struct MiniPlayerQuality: View {
-    let isInline: Bool
     /// The one in the bar, which says where it is; the open player draws another on its way down.
     var places = false
     @Environment(AppRouter.self) private var router
@@ -441,15 +443,11 @@ struct MiniPlayerQuality: View {
 
     var body: some View {
         if let badge = PlayerQuality.badge(player: player, app: app), let label = badge.miniPlayerLabel {
-            HStack(spacing: isInline ? 1 : 3) {
+            HStack(spacing: 3) {
                 PlayerQualityGlyph(badge: badge, compact: true)
-                if !isInline {
-                    Text(label)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                } else if badge == .hiResLossless {
-                    Image(systemName: "plus")
-                }
+                Text(label)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .font(.system(size: 10, weight: .semibold))
             .padding(.horizontal, 5)
